@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="800" height="360" viewBox="0 0 800 360" xmlns="http://www.w3.org/2000/svg" style="background-color:#f8f9fa; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; border:1px solid #dee2e6; border-radius:8px;">
+  <!-- 배경 그리드 및 타임라인 -->
+  <text x="30" y="35" font-size="18" font-weight="bold" fill="#212529">코요테 타임(Coyote Time)과 입력 버퍼(Input Buffer) 타임라인</text>
+  
+  <!-- 타임라인 축 -->
+  <line x1="60" y1="280" x2="740" y2="280" stroke="#495057" stroke-width="2"/>
+  <polygon points="740,280 730,275 730,285" fill="#495057"/>
+  <text x="720" y="305" font-size="13" font-weight="bold" fill="#495057">시간 (t)</text>
+
+  <!-- 1. 코요테 타임 구간 -->
+  <rect x="200" y="80" width="160" height="180" fill="#e7f5ff" stroke="#339af0" stroke-width="2" stroke-dasharray="5,5" rx="6"/>
+  <text x="280" y="105" font-size="14" font-weight="bold" fill="#1864ab" text-anchor="middle">코요테 타임 구간</text>
+  <text x="280" y="125" font-size="12" fill="#1971c2" text-anchor="middle">(지상 이탈 후 유예 시간)</text>
+
+  <!-- 2. 입력 버퍼 구간 -->
+  <rect x="500" y="80" width="160" height="180" fill="#fff4e6" stroke="#ff922b" stroke-width="2" stroke-dasharray="5,5" rx="6"/>
+  <text x="580" y="105" font-size="14" font-weight="bold" fill="#d9480f" text-anchor="middle">입력 버퍼 구간</text>
+  <text x="580" y="125" font-size="12" fill="#e8590c" text-anchor="middle">(착지 전 선입력 유지 시간)</text>
+
+  <!-- 지형 (절벽 및 바닥) -->
+  <rect x="60" y="180" width="140" height="20" fill="#343a40" rx="2"/>
+  <text x="130" y="170" font-size="12" font-weight="bold" fill="#343a40" text-anchor="middle">절벽 끝 (Grounded)</text>
+  
+  <rect x="660" y="230" width="80" height="20" fill="#343a40" rx="2"/>
+  <text x="700" y="220" font-size="12" font-weight="bold" fill="#343a40" text-anchor="middle">다음 발판</text>
+
+  <!-- 캐릭터 궤적 (점선) -->
+  <path d="M 180 165 Q 230 165, 290 195" fill="none" stroke="#868e96" stroke-width="2" stroke-dasharray="4,4"/>
+  <path d="M 290 195 Q 400 90, 560 205" fill="none" stroke="#2b8a3e" stroke-width="2.5"/>
+  <path d="M 560 205 Q 610 215, 660 215" fill="none" stroke="#2b8a3e" stroke-width="2" stroke-dasharray="4,4"/>
+  <path d="M 660 215 Q 700 130, 735 160" fill="none" stroke="#d9480f" stroke-width="2.5"/>
+
+  <!-- 캐릭터 아이콘 (원형) -->
+  <circle cx="180" cy="165" r="12" fill="#495057"/>
+  <circle cx="290" cy="195" r="12" fill="#339af0"/>
+  <circle cx="560" cy="205" r="12" fill="#ff922b"/>
+  <circle cx="660" cy="215" r="12" fill="#2b8a3e"/>
+
+  <!-- 이벤트 마커 및 설명 -->
+  <!-- t1: 절벽 이탈 -->
+  <line x1="200" y1="180" x2="200" y2="280" stroke="#1864ab" stroke-width="1.5"/>
+  <circle cx="200" cy="280" r="4" fill="#1864ab"/>
+  <text x="200" y="300" font-size="11" font-weight="bold" fill="#1864ab" text-anchor="middle">t₁: 절벽 이탈</text>
+  <text x="200" y="315" font-size="10" fill="#495057" text-anchor="middle">coyoteTimer = 0.15s</text>
+
+  <!-- t2: 공중 점프 입력 (코요테 성공) -->
+  <line x1="290" y1="207" x2="290" y2="280" stroke="#2b8a3e" stroke-width="1.5"/>
+  <circle cx="290" cy="280" r="4" fill="#2b8a3e"/>
+  <text x="290" y="330" font-size="11" font-weight="bold" fill="#2b8a3e" text-anchor="middle">t₂: 점프 입력 (성공)</text>
+  <text x="290" y="345" font-size="10" fill="#2b8a3e" text-anchor="middle">coyoteTimer &gt; 0</text>
+
+  <!-- t3: 착지 직전 점프 선입력 -->
+  <line x1="560" y1="217" x2="560" y2="280" stroke="#d9480f" stroke-width="1.5"/>
+  <circle cx="560" cy="280" r="4" fill="#d9480f"/>
+  <text x="560" y="300" font-size="11" font-weight="bold" fill="#d9480f" text-anchor="middle">t₃: 착지 전 선입력</text>
+  <text x="560" y="315" font-size="10" fill="#495057" text-anchor="middle">bufferTimer = 0.15s</text>
+
+  <!-- t4: 실제 착지 및 버퍼 소모 -->
+  <line x1="660" y1="230" x2="660" y2="280" stroke="#2b8a3e" stroke-width="1.5"/>
+  <circle cx="660" cy="280" r="4" fill="#2b8a3e"/>
+  <text x="660" y="330" font-size="11" font-weight="bold" fill="#2b8a3e" text-anchor="middle">t₄: 착지 즉시 점프</text>
+  <text x="660" y="345" font-size="10" fill="#2b8a3e" text-anchor="middle">bufferTimer &gt; 0 소모</text>
+</svg>

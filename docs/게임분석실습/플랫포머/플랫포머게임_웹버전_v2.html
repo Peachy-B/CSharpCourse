@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Console-Style OOP Platformer v2</title>
+    <style>
+        body {
+            background-color: #121212;
+            color: #e0e0e0;
+            font-family: 'Consolas', 'Courier New', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        h1 { margin: 10px 0; font-size: 1.5rem; color: #4af626; }
+        .controls-bar {
+            margin-bottom: 12px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+        button {
+            background-color: #2b2b2b;
+            color: #4af626;
+            border: 1px solid #4af626;
+            padding: 8px 16px;
+            font-family: inherit;
+            font-size: 14px;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: 0.2s;
+        }
+        button:hover { background-color: #4af626; color: #121212; }
+        #screen-wrapper {
+            background-color: #0c0c0c;
+            border: 3px solid #333;
+            border-radius: 6px;
+            padding: 15px;
+            box-shadow: 0 0 25px rgba(74, 246, 38, 0.15);
+        }
+        pre#console-output {
+            margin: 0;
+            font-size: 16px;
+            line-height: 1.2;
+            letter-spacing: 2px;
+            user-select: none;
+        }
+        .legend {
+            margin-top: 12px;
+            font-size: 13px;
+            color: #aaa;
+            text-align: center;
+        }
+        .legend span { color: #fff; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h1>[ ASCII CONSOLE PLATFORMER ]</h1>
+    <div class="controls-bar">
+        <button id="download-btn">💾 HTML 파일 다운로드</button>
+        <button id="restart-btn">🔄 게임 재시작 (R)</button>
+    </div>
+
+    <div id="screen-wrapper">
+        <pre id="console-output"></pre>
+    </div>
+
+    <div class="legend">
+        이동: <span>← / →</span> 또는 <span>A / D</span> | 
+        점프 (코요테 타임 & 버퍼링 적용): <span>Space / W / ↑</span> | 
+        플레이어: <span style="color:#4af626">@</span> | 
+        적: <span style="color:#ff4444">E</span> | 
+        아이템: <span style="color:#ffd700">$</span> | 
+        골인: <span style="color:#00e5ff">G</span>
+    </div>
+
+<script>
+// 1. Vector2 클래스: 2D 좌표 및 속도 표현
+class Vector2 {
+    constructor(x = 0, y = 0) {
+        this.x = x;
+        this.y = y;
+    }
+    add(v) { return new Vector2(this.x + v.x, this.y + v.y); }
+    clone() { return new Vector2(this.x, this.y); }
+}
+
+// 2. InputManager 클래스: 키보드 입력 상태 관리
+class InputManager {
+    constructor() {
+        this.keys = {};
+        this.justPressed = {};
+        window.addEventListener('keydown', (e) => {
+            if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code)) {
+                e.preventDefault();
+            }
+            if (!this.keys[e.code]) {
+                this.justPressed[e.code] = true;
+            }
+            this.keys[e.code] = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            this.keys[e.code] = false;
+        });
+    }
+    isKeyDown(code) { return !!this.keys[code]; }
+    isKeyJustPressed(code) { return !!this.justPressed[code]; }
+    clearFrameInputs() { this.justPressed = {}; }
+}
+
+// 3. Tile 클래스: 맵의 개별 타일 속성 정의
+class Tile {
+    constructor(type, char, color, isSolid = false) {
+        this.type = type;
+        this.char = char;
+        this.color = color;
+        this.isSolid = isSolid;
+    }
+}
+
+// 4. Map 클래스: 스테이지 지형 및 타일 데이터 관리 (점프 높이에 맞춰 경로 재설계)
+class Map {
+    constructor() {
+        this.tileTypes = {
+            '.': new Tile('empty', ' ', '#111111', false),
+            '#': new Tile('wall', '#', '#777777', true),
+            '=': new Tile('platform', '=', '#a07855', true),
+            '^': new Tile('spike', '^', '#ff3333', false),
+            'G': new Tile('goal', 'G', '#00e5ff', false)
+        };
+
+        // 가로 60, 세로 15 (모든 발판 간 높이 차이를 3~4칸 이내로 조정하여 확실히 도달 가능)
+        this.rawMap = [
+            "############################################################",
+            "#..........................................................#",
+            "#.................................................$........#",
+            "#...............................................#####......#",
+            "#....................................$.....................#",
+            "#.........................===......#####...................#",
+            "#................$.....................................G...#",
+            "#..............#####.................................#####.#",
+            "#.......$...................................===............#",
+            "#.....#####..............E.................................#",
+            "#......................#####...........$...................#",
+            "#...$.................................===..................#",
+            "#.#####...........^.............................E..........#",
+            "#................###..........................#####........#",
+            "############################################################"
+        ];
+
+        this.height = this.rawMap.length;
+        this.width = this.rawMap[0].length;
+        this.grid = [];
+        this.spawnData = { player: new Vector2(2, 10), enemies: [], items: [] };
+        this.parseMap();
+    }
+
+    parseMap() {
+        for (let y = 0; y < this.height; y++) {
+            const row = [];
+            for (let x = 0; x < this.width; x++) {
+                const ch = this.rawMap[y][x];
+                if (ch === 'E') {
+                    this.spawnData.enemies.push(new Vector2(x, y));
+                    row.push(this.tileTypes['.']);
+                } else if (ch === '$') {
+                    this.spawnData.items.push(new Vector2(x, y));
+                    row.push(this.tileTypes['.']);
+                } else {
+                    row.push(this.tileTypes[ch] || this.tileTypes['.']);
+                }
+            }
+            this.grid.push(row);
+        }
+    }
+
+    getTile(x, y) {
+        const ix = Math.floor(x);
+        const iy = Math.floor(y);
+        if (ix < 0 || ix >= this.width || iy < 0 || iy >= this.height) {
+            return this.tileTypes['#'];
+        }
+        return this.grid[iy][ix];
+    }
+}
+
+// 5. GameObject 클래스: 모든 동적 객체의 부모 클래스
+class GameObject {
+    constructor(x, y, char, color) {
+        this.position = new Vector2(x, y);
+        this.velocity = new Vector2(0, 0);
+        this.width = 0.8;
+        this.height = 0.9;
+        this.char = char;
+        this.color = color;
+        this.isGrounded = false;
+        this.active = true;
+    }
+
+    update(dt, game) {}
+
+    intersects(other) {
+        return (
+            this.position.x < other.position.x + other.width &&
+            this.position.x + this.width > other.position.x &&
+            this.position.y < other.position.y + other.height &&
+            this.position.y + this.height > other.position.y
+        );
+    }
+}
+
+// 6. Player 클래스: 사용자 조작 캐릭터 (코요테 타임 & 점프 버퍼링 포함)
+class Player extends GameObject {
+    constructor(x, y) {
+        super(x, y, '@', '#4af626');
+        this.moveSpeed = 10.5;
+        this.jumpForce = -18.5; // 최대 점프 높이 약 4.5타일로 상향
+        this.score = 0;
+        this.hp = 3;
+        this.invincibleTimer = 0;
+
+        // 코요테 타임 (발판을 벗어난 후 0.14초 동안 점프 허용)
+        this.coyoteTime = 0.14;
+        this.coyoteTimer = 0;
+
+        // 점프 버퍼 (착지 직전 0.12초 안에 누른 점프 예약)
+        this.jumpBufferTime = 0.12;
+        this.jumpBufferTimer = 0;
+    }
+
+    update(dt, game) {
+        if (this.invincibleTimer > 0) this.invincibleTimer -= dt;
+
+        // 좌우 이동
+        this.velocity.x = 0;
+        if (game.input.isKeyDown('ArrowLeft') || game.input.isKeyDown('KeyA')) {
+            this.velocity.x = -this.moveSpeed;
+        }
+        if (game.input.isKeyDown('ArrowRight') || game.input.isKeyDown('KeyD')) {
+            this.velocity.x = this.moveSpeed;
+        }
+
+        // 코요테 타임 갱신: 땅에 닿아 있으면 타이머 충전, 공중이면 감소
+        if (this.isGrounded) {
+            this.coyoteTimer = this.coyoteTime;
+        } else {
+            this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+        }
+
+        // 점프 입력 감지 및 점프 버퍼 갱신
+        const jumpPressed = game.input.isKeyJustPressed('Space') || 
+                            game.input.isKeyJustPressed('ArrowUp') || 
+                            game.input.isKeyJustPressed('KeyW');
+
+        if (jumpPressed) {
+            this.jumpBufferTimer = this.jumpBufferTime;
+        } else {
+            this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
+        }
+
+        // 코요테 타임이 남아있고 점프 입력이 유효할 때 점프 실행
+        if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
+            this.velocity.y = this.jumpForce;
+            this.isGrounded = false;
+            this.coyoteTimer = 0;
+            this.jumpBufferTimer = 0;
+        }
+
+        // 물리 엔진 적용
+        game.physics.applyPhysics(this, game.map, dt);
+
+        // 특수 타일 체크 (가시, 골인)
+        const centerTile = game.map.getTile(this.position.x + this.width / 2, this.position.y + this.height / 2);
+        if (centerTile.type === 'spike') {
+            this.takeDamage(game);
+        } else if (centerTile.type === 'goal') {
+            game.state = 'CLEAR';
+        }
+    }
+
+    takeDamage(game) {
+        if (this.invincibleTimer > 0) return;
+        this.hp--;
+        this.invincibleTimer = 1.2;
+        if (this.hp <= 0) {
+            game.state = 'GAMEOVER';
+        } else {
+            this.position = game.map.spawnData.player.clone();
+            this.velocity = new Vector2(0, 0);
+            this.coyoteTimer = 0;
+            this.jumpBufferTimer = 0;
+        }
+    }
+}
+
+// 7. Enemy 클래스: 순찰 및 충돌 판정을 가진 적
+class Enemy extends GameObject {
+    constructor(x, y) {
+        super(x, y, 'E', '#ff4444');
+        this.dir = 1;
+        this.speed = 4;
+    }
+
+    update(dt, game) {
+        if (!this.active) return;
+
+        // 앞쪽 벽 또는 낭떠러지 감지 후 방향 전환
+        const lookAheadX = this.dir > 0 ? this.position.x + this.width + 0.1 : this.position.x - 0.1;
+        const wallTile = game.map.getTile(lookAheadX, this.position.y + 0.5);
+        const floorTile = game.map.getTile(lookAheadX, this.position.y + this.height + 0.2);
+
+        if (wallTile.isSolid || !floorTile.isSolid) {
+            this.dir *= -1;
+        }
+
+        this.velocity.x = this.dir * this.speed;
+        game.physics.applyPhysics(this, game.map, dt);
+
+        // 플레이어와 충돌 시 (위에서 밟으면 처치, 옆에서 닿으면 피해)
+        if (this.intersects(game.player)) {
+            if (game.player.velocity.y > 0 && game.player.position.y + game.player.height - 0.35 < this.position.y) {
+                this.active = false;
+                game.player.velocity.y = -12;
+                game.player.score += 200;
+            } else {
+                game.player.takeDamage(game);
+            }
+        }
+    }
+}
+
+// 8. Item 클래스: 점수 획득 아이템
+class Item extends GameObject {
+    constructor(x, y) {
+        super(x, y, '$', '#ffd700');
+        this.width = 0.6;
+        this.height = 0.6;
+    }
+
+    update(dt, game) {
+        if (!this.active) return;
+        if (this.intersects(game.player)) {
+            this.active = false;
+            game.player.score += 100;
+        }
+    }
+}
+
+// 9. Physics 클래스: 중력 및 AABB 타일 충돌 처리
+class Physics {
+    constructor() {
+        this.gravity = 38;
+        this.maxFallSpeed = 24;
+    }
+
+    applyPhysics(obj, map, dt) {
+        // 중력 적용
+        obj.velocity.y += this.gravity * dt;
+        if (obj.velocity.y > this.maxFallSpeed) obj.velocity.y = this.maxFallSpeed;
+
+        // X축 이동 및 충돌 검사
+        obj.position.x += obj.velocity.x * dt;
+        if (this.checkTileCollision(obj, map)) {
+            if (obj.velocity.x > 0) {
+                obj.position.x = Math.floor(obj.position.x + obj.width) - obj.width - 0.001;
+            } else if (obj.velocity.x < 0) {
+                obj.position.x = Math.floor(obj.position.x) + 1.001;
+            }
+            obj.velocity.x = 0;
+        }
+
+        // Y축 이동 및 충돌 검사
+        obj.isGrounded = false;
+        obj.position.y += obj.velocity.y * dt;
+        if (this.checkTileCollision(obj, map)) {
+            if (obj.velocity.y > 0) {
+                obj.position.y = Math.floor(obj.position.y + obj.height) - obj.height - 0.001;
+                obj.isGrounded = true;
+            } else if (obj.velocity.y < 0) {
+                obj.position.y = Math.floor(obj.position.y) + 1.001;
+            }
+            obj.velocity.y = 0;
+        }
+    }
+
+    checkTileCollision(obj, map) {
+        const left = Math.floor(obj.position.x);
+        const right = Math.floor(obj.position.x + obj.width);
+        const top = Math.floor(obj.position.y);
+        const bottom = Math.floor(obj.position.y + obj.height);
+
+        for (let y = top; y <= bottom; y++) {
+            for (let x = left; x <= right; x++) {
+                if (map.getTile(x, y).isSolid) return true;
+            }
+        }
+        return false;
+    }
+}
+
+// 10. Camera 클래스: 플레이어를 추적하는 뷰포트 계산
+class Camera {
+    constructor(viewWidth, viewHeight) {
+        this.viewWidth = viewWidth;
+        this.viewHeight = viewHeight;
+        this.position = new Vector2(0, 0);
+    }
+
+    follow(target, map) {
+        this.position.x = Math.floor(target.position.x - this.viewWidth / 2);
+        this.position.y = Math.floor(target.position.y - this.viewHeight / 2);
+
+        // 맵 경계 제한
+        this.position.x = Math.max(0, Math.min(this.position.x, map.width - this.viewWidth));
+        this.position.y = Math.max(0, Math.min(this.position.y, map.height - this.viewHeight));
+    }
+}
+
+// 11. ConsoleRenderer 클래스: ASCII 버퍼 구성 및 HTML 화면 출력
+class ConsoleRenderer {
+    constructor(elementId, width, height) {
+        this.outputElement = document.getElementById(elementId);
+        this.width = width;
+        this.height = height;
+    }
+
+    render(game) {
+        const camX = game.camera.position.x;
+        const camY = game.camera.position.y;
+
+        // 화면 버퍼 초기화
+        const buffer = Array.from({ length: this.height }, () =>
+            Array.from({ length: this.width }, () => ({ char: ' ', color: '#111' }))
+        );
+
+        // 1. 타일 렌더링
+        for (let y = 0; y < this.height; y++) {
+            for (let x = 0; x < this.width; x++) {
+                const tile = game.map.getTile(camX + x, camY + y);
+                buffer[y][x] = { char: tile.char, color: tile.color };
+            }
+        }
+
+        // 2. 오브젝트(아이템, 적, 플레이어) 렌더링
+        const renderObj = (obj) => {
+            if (!obj.active) return;
+            const sx = Math.round(obj.position.x) - camX;
+            const sy = Math.round(obj.position.y) - camY;
+            if (sx >= 0 && sx < this.width && sy >= 0 && sy < this.height) {
+                buffer[sy][sx] = { char: obj.char, color: obj.color };
+            }
+        };
+
+        game.items.forEach(renderObj);
+        game.enemies.forEach(renderObj);
+
+        // 무적 상태일 때 플레이어 깜빡임 효과
+        if (!(game.player.invincibleTimer > 0 && Math.floor(game.player.invincibleTimer * 15) % 2 === 0)) {
+            renderObj(game.player);
+        }
+
+        // 3. HUD 및 문자열 조립
+        const hearts = '♥'.repeat(Math.max(0, game.player.hp)) + '♡'.repeat(Math.max(0, 3 - game.player.hp));
+        const coyoteIndicator = game.player.coyoteTimer > 0 ? 'READY' : 'AIR  ';
+        let html = `<span style="color:#00e5ff">HP: ${hearts}  SCORE: ${String(game.player.score).padStart(4, '0')}  JUMP: ${coyoteIndicator}</span>
+`;
+        html += `<span style="color:#444">${'-'.repeat(this.width)}</span>
+`;
+
+        for (let y = 0; y < this.height; y++) {
+            for (let x = 0; x < this.width; x++) {
+                const cell = buffer[y][x];
+                if (cell.char === ' ') {
+                    html += ' ';
+                } else {
+                    html += `<span style="color:${cell.color}">${cell.char}</span>`;
+                }
+            }
+            html += '
+';
+        }
+
+        if (game.state === 'GAMEOVER') {
+            html += `
+<span style="color:#ff4444">   [ GAME OVER ] - R 키를 눌러 다시 시작하세요!</span>`;
+        } else if (game.state === 'CLEAR') {
+            html += `
+<span style="color:#4af626">   [ STAGE CLEAR! ] 최종 점수: ${game.player.score} - R 키로 재도전</span>`;
+        }
+
+        this.outputElement.innerHTML = html;
+    }
+}
+
+// 12. Game 클래스: 게임 루프 및 전체 시스템 조율
+class Game {
+    constructor() {
+        this.viewWidth = 42;
+        this.viewHeight = 15;
+        this.input = new InputManager();
+        this.physics = new Physics();
+        this.renderer = new ConsoleRenderer('console-output', this.viewWidth, this.viewHeight);
+        this.lastTime = 0;
+        this.init();
+    }
+
+    init() {
+        this.state = 'PLAYING';
+        this.map = new Map();
+        this.camera = new Camera(this.viewWidth, this.viewHeight);
+        this.player = new Player(this.map.spawnData.player.x, this.map.spawnData.player.y);
+        this.enemies = this.map.spawnData.enemies.map(pos => new Enemy(pos.x, pos.y));
+        this.items = this.map.spawnData.items.map(pos => new Item(pos.x, pos.y));
+    }
+
+    start() {
+        this.lastTime = performance.now();
+        requestAnimationFrame((t) => this.loop(t));
+    }
+
+    loop(currentTime) {
+        const dt = Math.min((currentTime - this.lastTime) / 1000, 0.05);
+        this.lastTime = currentTime;
+
+        if (this.input.isKeyJustPressed('KeyR')) {
+            this.init();
+        }
+
+        if (this.state === 'PLAYING') {
+            this.player.update(dt, this);
+            this.enemies.forEach(e => e.update(dt, this));
+            this.items.forEach(i => i.update(dt, this));
+            this.camera.follow(this.player, this.map);
+        }
+
+        this.renderer.render(this);
+        this.input.clearFrameInputs();
+        requestAnimationFrame((t) => this.loop(t));
+    }
+}
+
+// 13. Program 클래스: 애플리케이션 진입점 및 파일 다운로드 기능 연결
+class Program {
+    static main() {
+        const game = new Game();
+        game.start();
+
+        document.getElementById('restart-btn').addEventListener('click', () => game.init());
+        document.getElementById('download-btn').addEventListener('click', () => {
+            const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'console_platformer_v2.html';
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+    }
+}
+
+window.addEventListener('DOMContentLoaded', () => Program.main());
+</script>
+</body>
+</html>

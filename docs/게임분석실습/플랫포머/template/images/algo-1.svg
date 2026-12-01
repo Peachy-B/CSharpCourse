@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 820" width="1160" height="820">
+  <defs>
+    <style>
+      .bg { fill: #0d1117; }
+      .panel { fill: #161b22; stroke: #30363d; stroke-width: 1.5; rx: 10; }
+      .header-bar { fill: #1f242c; stroke: #30363d; stroke-width: 1.5; }
+      .title { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 22px; font-weight: 700; fill: #f0f6fc; }
+      .subtitle { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 13px; fill: #8b949e; }
+      .sec-title { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 16px; font-weight: 700; fill: #58a6ff; }
+      .node-box { fill: #21262d; stroke: #484f58; stroke-width: 1.5; rx: 6; }
+      .node-start { fill: #13233a; stroke: #58a6ff; stroke-width: 2; rx: 18; }
+      .node-decision { fill: #2b2111; stroke: #d29922; stroke-width: 1.8; }
+      .node-coyote { fill: #122b1d; stroke: #3fb950; stroke-width: 2; rx: 6; }
+      .node-jump { fill: #2d1619; stroke: #f85149; stroke-width: 2; rx: 6; }
+      .txt-main { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 13px; font-weight: 600; fill: #e6edf3; text-anchor: middle; }
+      .txt-code { font-family: 'Consolas', 'Courier New', monospace; font-size: 12px; fill: #79c0ff; text-anchor: middle; }
+      .txt-yes { font-family: 'Consolas', 'Courier New', monospace; font-size: 12px; font-weight: 700; fill: #3fb950; }
+      .txt-no { font-family: 'Consolas', 'Courier New', monospace; font-size: 12px; font-weight: 700; fill: #f85149; }
+      .txt-label { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 13px; fill: #c9d1d9; }
+      .txt-bold { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 13px; font-weight: 700; fill: #f0f6fc; }
+      .txt-small { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 12px; fill: #8b949e; }
+      .arrow { stroke: #8b949e; stroke-width: 1.8; fill: none; marker-end: url(#arrowhead); }
+      .arrow-yes { stroke: #3fb950; stroke-width: 1.8; fill: none; marker-end: url(#arrowhead-yes); }
+      .arrow-no { stroke: #f85149; stroke-width: 1.8; fill: none; marker-end: url(#arrowhead-no); }
+    </style>
+    <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#8b949e" />
+    </marker>
+    <marker id="arrowhead-yes" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#3fb950" />
+    </marker>
+    <marker id="arrowhead-no" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#f85149" />
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect class="bg" width="1160" height="820" />
+
+  <!-- Top Header -->
+  <rect class="header-bar" x="20" y="18" width="1120" height="68" rx="10" />
+  <text class="title" x="42" y="48">100ms 코요테 타임 (Coyote Time) 알고리즘 설계도</text>
+  <text class="subtitle" x="42" y="70">Player.update(dt, game) · updateCoyoteTimer(dt) · canCoyoteJump() 실행 흐름 및 상태 전이 (시간 복잡도: O(1))</text>
+
+  <!-- Left Panel: Flowchart -->
+  <rect class="panel" x="20" y="102" width="580" height="698" />
+  <text class="sec-title" x="42" y="134">1. 프레임별 실행 순서도 (Player.update)</text>
+
+  <!-- Node 1: Start -->
+  <rect class="node-start" x="175" y="152" width="270" height="40" />
+  <text class="txt-main" x="310" y="177">프레임 시작: Player.update(dt, game)</text>
+  <line class="arrow" x1="310" y1="192" x2="310" y2="218" />
+
+  <!-- Node 2: Physics -->
+  <rect class="node-box" x="145" y="218" width="330" height="48" />
+  <text class="txt-main" x="310" y="239">1. 물리 엔진 이동 및 충돌 판정</text>
+  <text class="txt-code" x="310" y="257">game.physics.applyPhysics(this, map, dt)</text>
+  <line class="arrow" x1="310" y1="266" x2="310" y2="294" />
+
+  <!-- Decision 1: isGrounded -->
+  <polygon class="node-decision" points="310,294 445,334 310,374 175,334" />
+  <text class="txt-main" x="310" y="331">지면에 닿아 있는가?</text>
+  <text class="txt-code" x="310" y="348">(isGrounded == true)</text>
+
+  <!-- Branch Left (YES) -->
+  <polyline class="arrow-yes" points="175,334 115,334 115,398" />
+  <text class="txt-yes" x="132" y="326">YES</text>
+  <rect class="node-coyote" x="35" y="398" width="175" height="54" />
+  <text class="txt-main" x="122" y="420">코요테 타이머 충전</text>
+  <text class="txt-code" x="122" y="439">coyoteTimer = 0.1</text>
+
+  <!-- Branch Right (NO) -->
+  <polyline class="arrow-no" points="445,334 500,334 500,398" />
+  <text class="txt-no" x="458" y="326">NO</text>
+  <rect class="node-box" x="405" y="398" width="180" height="54" />
+  <text class="txt-main" x="495" y="420">유예 시간 차감</text>
+  <text class="txt-code" x="495" y="439">coyoteTimer -= dt</text>
+
+  <!-- Merge to Decision 2 -->
+  <polyline class="arrow" points="122,452 122,474 310,474 310,492" />
+  <polyline class="arrow" points="495,452 495,474 310,474 310,492" />
+
+  <!-- Decision 2: Jump Key Pressed -->
+  <polygon class="node-decision" points="310,492 455,532 310,572 165,532" />
+  <text class="txt-main" x="310" y="529">점프 키 입력 감지?</text>
+  <text class="txt-code" x="310" y="546">(Space / W / ArrowUp)</text>
+
+  <!-- Jump Key NO -->
+  <polyline class="arrow-no" points="455,532 545,532 545,762 380,762" />
+  <text class="txt-no" x="468" y="524">NO</text>
+
+  <!-- Jump Key YES -->
+  <line class="arrow-yes" x1="310" y1="572" x2="310" y2="598" />
+  <text class="txt-yes" x="320" y="590">YES</text>
+
+  <!-- Decision 3: canCoyoteJump -->
+  <polygon class="node-decision" points="310,598 475,638 310,678 145,638" />
+  <text class="txt-main" x="310" y="635">점프 허용 조건 충족?</text>
+  <text class="txt-code" x="310" y="652">isGrounded || coyoteTimer &gt; 0</text>
+
+  <!-- Condition NO -->
+  <polyline class="arrow-no" points="475,638 525,638 525,762 380,762" />
+  <text class="txt-no" x="485" y="630">NO</text>
+
+  <!-- Condition YES -> Execute Jump -->
+  <line class="arrow-yes" x1="310" y1="678" x2="310" y2="700" />
+  <text class="txt-yes" x="320" y="694">YES</text>
+
+  <rect class="node-jump" x="145" y="700" width="330" height="44" />
+  <text class="txt-main" x="310" y="719">점프 실행 및 중복 점프 차단 (타이머 리셋)</text>
+  <text class="txt-code" x="310" y="736">velocity.y = jumpForce; coyoteTimer = 0;</text>
+
+  <line class="arrow" x1="310" y1="744" x2="310" y2="754" />
+  <rect class="node-start" x="240" y="754" width="140" height="32" />
+  <text class="txt-main" x="310" y="775">프레임 종료</text>
+
+  <!-- Right Top Panel: Timeline Diagram -->
+  <rect class="panel" x="618" y="102" width="522" height="340" />
+  <text class="sec-title" x="640" y="134">2. 100ms 코요테 타임 작동 구간 시각화</text>
+
+  <!-- Platform -->
+  <rect x="645" y="255" width="175" height="26" fill="#5c4033" stroke="#a07855" stroke-width="1.5" rx="3" />
+  <text class="txt-code" x="732" y="273" fill="#e6edf3">=== 발판 (Platform) ===</text>
+
+  <!-- Zone 1: GROUND -->
+  <rect x="645" y="160" width="175" height="85" fill="#13233a" stroke="#58a6ff" stroke-dasharray="4,3" rx="4" />
+  <text class="txt-bold" x="732" y="182" text-anchor="middle" fill="#58a6ff">구간 A: 지면 접촉</text>
+  <text class="txt-code" x="732" y="202">isGrounded = true</text>
+  <text class="txt-code" x="732" y="220">coyoteTimer = 0.10s</text>
+  <text class="txt-yes" x="732" y="238" text-anchor="middle">[일반 점프 가능]</text>
+
+  <!-- Zone 2: COYOTE (100ms) -->
+  <rect x="824" y="160" width="150" height="175" fill="#122b1d" stroke="#3fb950" stroke-width="2" rx="4" />
+  <text class="txt-bold" x="899" y="182" text-anchor="middle" fill="#3fb950">구간 B: 코요테 타임</text>
+  <text class="txt-code" x="899" y="202">0 &lt; timer &lt;= 0.10s</text>
+  <text class="txt-small" x="899" y="220" text-anchor="middle">(이탈 후 100ms 이내)</text>
+  <text class="txt-yes" x="899" y="242" text-anchor="middle">[점프 허용!]</text>
+
+  <!-- Player falling trajectory -->
+  <circle cx="805" cy="242" r="10" fill="#4af626" />
+  <text class="txt-bold" x="805" y="246" text-anchor="middle" fill="#0d1117">@</text>
+
+  <path d="M 815 242 Q 865 248 895 292" stroke="#3fb950" stroke-width="2" stroke-dasharray="4,3" fill="none" />
+  <circle cx="895" cy="292" r="10" fill="#4af626" />
+  <text class="txt-bold" x="895" y="296" text-anchor="middle" fill="#0d1117">@</text>
+
+  <!-- Jump arc from Coyote zone -->
+  <path d="M 905 286 Q 945 225 995 235" stroke="#ffd700" stroke-width="2.2" fill="none" marker-end="url(#arrowhead)" />
+  <text class="txt-small" x="945" y="268" fill="#ffd700">점프 입력 시 도약</text>
+
+  <!-- Zone 3: AIR -->
+  <rect x="978" y="160" width="142" height="175" fill="#2d1619" stroke="#f85149" stroke-dasharray="4,3" rx="4" />
+  <text class="txt-bold" x="1049" y="182" text-anchor="middle" fill="#f85149">구간 C: 공중 낙하</text>
+  <text class="txt-code" x="1049" y="202">coyoteTimer &lt;= 0</text>
+  <text class="txt-small" x="1049" y="220" text-anchor="middle">(100ms 초과)</text>
+  <text class="txt-no" x="1049" y="242" text-anchor="middle">[점프 불가]</text>
+
+  <path d="M 903 300 Q 945 335 995 375" stroke="#f85149" stroke-width="1.8" stroke-dasharray="4,3" fill="none" />
+  <circle cx="995" cy="375" r="10" fill="#f85149" />
+  <text class="txt-bold" x="995" y="379" text-anchor="middle" fill="#ffffff">@</text>
+
+  <!-- Timeline Axis -->
+  <line x1="645" y1="406" x2="1120" y2="406" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <text class="txt-small" x="645" y="424">t = 0ms (발판 끝 이탈)</text>
+  <text class="txt-yes" x="855" y="424">0 ~ 100ms 유예</text>
+  <text class="txt-no" x="1015" y="424">100ms 이후 만료</text>
+
+  <!-- Right Bottom Panel: Design Specification -->
+  <rect class="panel" x="618" y="458" width="522" height="342" />
+  <text class="sec-title" x="640" y="490">3. 알고리즘 설계 명세 요약</text>
+
+  <text class="txt-bold" x="640" y="520" fill="#79c0ff">● 문제 (Problem)</text>
+  <text class="txt-label" x="654" y="540">발판 끝을 벗어나 공중에 뜬 직후(isGrounded == false)에도 100ms(0.1초)</text>
+  <text class="txt-label" x="654" y="558">이내라면 점프를 허용하고, 실행 즉시 타이머를 0으로 초기화해 다단 점프를 방지.</text>
+
+  <text class="txt-bold" x="640" y="590" fill="#79c0ff">● 핵심 단계 (Steps)</text>
+  <text class="txt-label" x="654" y="610">1. 타이머 갱신: 지면 접촉 시 0.1s 유지, 이탈 후 매 프레임 경과 시간(dt) 차감</text>
+  <text class="txt-label" x="654" y="628">2. 조건 판정: 점프 키 입력 시 (isGrounded || coyoteTimer &gt; 0) 여부 검사</text>
+  <text class="txt-label" x="654" y="646">3. 실행 및 리셋: velocity.y = jumpForce 적용 후 coyoteTimer = 0 즉시 초기화</text>
+
+  <text class="txt-bold" x="640" y="678" fill="#79c0ff">● 적용 위치 및 시간 복잡도</text>
+  <text class="txt-label" x="654" y="698">클래스·메서드: Player · update(), updateCoyoteTimer(), canCoyoteJump()</text>
+  <text class="txt-label" x="654" y="716">시간 복잡도: O(1) — 프레임당 단순 불리언 조건 비교 및 실수 감산 연산만 수행</text>
+
+  <text class="txt-bold" x="640" y="748" fill="#79c0ff">● 실제 상용 게임과 다른 점 (단순화 요소)</text>
+  <text class="txt-label" x="654" y="768">상용 게임(Celeste 등)의 점프 버퍼링·가변 점프 높이·코너 보정을 생략하고,</text>
+  <text class="txt-label" x="654" y="786">핵심 원리 구현을 위해 100ms 단일 타이머 유예 판정으로 단순화함.</text>
+</svg>

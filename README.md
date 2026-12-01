@@ -16,7 +16,8 @@
 | 2026-11-20 | 데이터의흐름 | [개발 과정](./docs/Untitled-1.md) |
 | 2026-11-23 | 클래스 | [개발 과정](./docs/Untitled-1.md) |
 | 2026-11-24 | 깃 pullRequest 실습 | [개발 과정](./docs/게임개발개념라이브러리/게임루프&아키텍처/게임루프/AvoidGame/AvoidGamePrompt.md) |
-| 2026-11-30 | 테트리스 게임 분석 | [개발 과정]() |
+| 2026-11-30 | 테트리스 게임 분석 | [개발 과정](./docs\게임분석실습\테트리스\게임루프\game-analysis.md) |
+| 2026-12-01 | 플랫포머 게임 분석 | [코요테 점프](./docs\게임분석실습\플랫포머\template\game-analysis.md) |
 
 ## 바로가기
 ![alt text](assets/game_loop_flowchart.svg)
