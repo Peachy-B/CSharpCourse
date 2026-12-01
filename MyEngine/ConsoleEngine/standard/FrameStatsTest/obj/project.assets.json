@@ -411,6 +411,16 @@
         "build": {
           "build/net6.0/xunit.runner.visualstudio.props": {}
         }
+      },
+      "ConsoleEngine/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v9.0",
+        "compile": {
+          "bin/placeholder/ConsoleEngine.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/ConsoleEngine.dll": {}
+        }
       }
     }
   },
@@ -932,10 +942,16 @@
         "xunit.runner.visualstudio.2.8.2.nupkg.sha512",
         "xunit.runner.visualstudio.nuspec"
       ]
+    },
+    "ConsoleEngine/1.0.0": {
+      "type": "project",
+      "path": "../ConsoleEngine/ConsoleEngine.csproj",
+      "msbuildProject": "../ConsoleEngine/ConsoleEngine.csproj"
     }
   },
   "projectFileDependencyGroups": {
     "net9.0": [
+      "ConsoleEngine >= 1.0.0",
       "Microsoft.NET.Test.Sdk >= 17.12.0",
       "coverlet.collector >= 6.0.2",
       "xunit >= 2.9.2",
@@ -968,7 +984,11 @@
       "frameworks": {
         "net9.0": {
           "targetAlias": "net9.0",
-          "projectReferences": {}
+          "projectReferences": {
+            "C:\\GDV\\@CSharpCourse\\MyEngine\\ConsoleEngine\\standard\\ConsoleEngine\\ConsoleEngine.csproj": {
+              "projectPath": "C:\\GDV\\@CSharpCourse\\MyEngine\\ConsoleEngine\\standard\\ConsoleEngine\\ConsoleEngine.csproj"
+            }
+          }
         }
       },
       "warningProperties": {
