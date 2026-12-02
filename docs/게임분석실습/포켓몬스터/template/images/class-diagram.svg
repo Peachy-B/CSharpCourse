@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 560" width="920" height="560">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .box { fill: #ffffff; stroke: #334155; stroke-width: 2; }
+      .header-abstract { fill: #1e293b; }
+      .header-concrete { fill: #0f766e; }
+      .text-title { fill: #ffffff; font-family: 'Segoe UI', 'Malgun Gothic', Arial, sans-serif; font-size: 16px; font-weight: bold; text-anchor: middle; }
+      .text-stereotype { fill: #cbd5e1; font-family: 'Segoe UI', 'Malgun Gothic', Arial, sans-serif; font-size: 12px; font-style: italic; text-anchor: middle; }
+      .text-method { fill: #0f172a; font-family: 'Consolas', 'Courier New', monospace; font-size: 14px; }
+      .text-method-abstract { fill: #0f172a; font-family: 'Consolas', 'Courier New', monospace; font-size: 14px; font-style: italic; }
+      .divider { stroke: #334155; stroke-width: 1.5; }
+      .line-inherit { fill: none; stroke: #334155; stroke-width: 2; }
+      .triangle-inherit { fill: #ffffff; stroke: #334155; stroke-width: 2; }
+      .label-inherit { fill: #475569; font-family: 'Segoe UI', 'Malgun Gothic', Arial, sans-serif; font-size: 13px; font-weight: 600; }
+    </style>
+  </defs>
+
+  <!-- Background -->
+  <rect class="bg" x="0" y="0" width="920" height="560" rx="12" />
+
+  <!-- Abstract Base Class: Scene -->
+  <g transform="translate(330, 40)">
+    <rect class="box" x="0" y="0" width="260" height="175" rx="6" />
+    <path class="header-abstract" d="M 6,0 L 254,0 Q 260,0 260,6 L 260,54 L 0,54 L 0,6 Q 0,0 6,0 Z" />
+    <text class="text-stereotype" x="130" y="21">&lt;&lt;abstract&gt;&gt;</text>
+    <text class="text-title" x="130" y="42" font-style="italic">Scene</text>
+    <line class="divider" x1="0" y1="54" x2="260" y2="54" />
+    <!-- Attributes compartment (empty) -->
+    <line class="divider" x1="0" y1="74" x2="260" y2="74" />
+    <!-- Methods compartment -->
+    <text class="text-method-abstract" x="18" y="102">+ Enter() : void</text>
+    <text class="text-method-abstract" x="18" y="128">+ Update() : void</text>
+    <text class="text-method-abstract" x="18" y="154">+ Exit() : void</text>
+  </g>
+
+  <!-- Inheritance Lines & Hollow Triangle -->
+  <polygon class="triangle-inherit" points="460,217 449,235 471,235" />
+  <line class="line-inherit" x1="460" y1="235" x2="460" y2="280" />
+  <line class="line-inherit" x1="170" y1="280" x2="750" y2="280" />
+  <line class="line-inherit" x1="170" y1="280" x2="170" y2="330" />
+  <line class="line-inherit" x1="460" y1="280" x2="460" y2="330" />
+  <line class="line-inherit" x1="750" y1="280" x2="750" y2="330" />
+  <text class="label-inherit" x="478" y="264">extends / inherits</text>
+
+  <!-- Concrete Class 1: TitleScene -->
+  <g transform="translate(45, 330)">
+    <rect class="box" x="0" y="0" width="250" height="165" rx="6" />
+    <path class="header-concrete" d="M 6,0 L 244,0 Q 250,0 250,6 L 250,44 L 0,44 L 0,6 Q 0,0 6,0 Z" />
+    <text class="text-title" x="125" y="28">TitleScene</text>
+    <line class="divider" x1="0" y1="44" x2="250" y2="44" />
+    <line class="divider" x1="0" y1="64" x2="250" y2="64" />
+    <text class="text-method" x="18" y="92">+ Enter() : void</text>
+    <text class="text-method" x="18" y="118">+ Update() : void</text>
+    <text class="text-method" x="18" y="144">+ Exit() : void</text>
+  </g>
+
+  <!-- Concrete Class 2: BattleScene -->
+  <g transform="translate(335, 330)">
+    <rect class="box" x="0" y="0" width="250" height="165" rx="6" />
+    <path class="header-concrete" d="M 6,0 L 244,0 Q 250,0 250,6 L 250,44 L 0,44 L 0,6 Q 0,0 6,0 Z" />
+    <text class="text-title" x="125" y="28">BattleScene</text>
+    <line class="divider" x1="0" y1="44" x2="250" y2="44" />
+    <line class="divider" x1="0" y1="64" x2="250" y2="64" />
+    <text class="text-method" x="18" y="92">+ Enter() : void</text>
+    <text class="text-method" x="18" y="118">+ Update() : void</text>
+    <text class="text-method" x="18" y="144">+ Exit() : void</text>
+  </g>
+
+  <!-- Concrete Class 3: FieldScene -->
+  <g transform="translate(625, 330)">
+    <rect class="box" x="0" y="0" width="250" height="165" rx="6" />
+    <path class="header-concrete" d="M 6,0 L 244,0 Q 250,0 250,6 L 250,44 L 0,44 L 0,6 Q 0,0 6,0 Z" />
+    <text class="text-title" x="125" y="28">FieldScene</text>
+    <line class="divider" x1="0" y1="44" x2="250" y2="44" />
+    <line class="divider" x1="0" y1="64" x2="250" y2="64" />
+    <text class="text-method" x="18" y="92">+ Enter() : void</text>
+    <text class="text-method" x="18" y="118">+ Update() : void</text>
+    <text class="text-method" x="18" y="144">+ Exit() : void</text>
+  </g>
+</svg>

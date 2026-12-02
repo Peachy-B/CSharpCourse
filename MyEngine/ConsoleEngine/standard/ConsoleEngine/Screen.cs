@@ -30,11 +30,13 @@ public class Screen
         if (x < 0 || x >= Width || y < 0 || y >= Height) return;  // 화면 밖은 무시
         _cells[y, x] = c;
     }
+
     public char GetChar(int x, int y)
     {
         if (x < 0 || x >= Width || y < 0 || y >= Height) return ' ';
         return _cells[y, x];
     }
+
     /// <summary>(x, y)부터 한 글자씩 오른쪽으로 그린다. 화면 밖 글자는 무시. (v0.2.0, #6)</summary>
     /// <param name="text">ASCII 문자만. 한글은 2칸을 차지해 줄이 밀린다 (ADR 0002)</param>
     public void DrawText(int x, int y, string text)

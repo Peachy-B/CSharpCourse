@@ -1,0 +1,252 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 800" width="1160" height="800" font-family="'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif">
+  <defs>
+    <!-- Drop Shadow -->
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+    <filter id="shadow-sm" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.06"/>
+    </filter>
+
+    <!-- Arrow Markers -->
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#ef4444"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#059669"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/>
+    </marker>
+
+    <!-- Gradients -->
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#f1f5f9"/>
+    </linearGradient>
+    <linearGradient id="header-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect width="1160" height="800" fill="url(#bg-grad)"/>
+
+  <!-- Header Banner -->
+  <rect x="24" y="20" width="1112" height="68" rx="14" fill="url(#header-grad)" filter="url(#shadow)"/>
+  <text x="48" y="51" font-size="21" font-weight="800" fill="#ffffff">다중 씬 캐싱 및 전환 관리 아키텍처 (Multi-Scene Architecture)</text>
+  <text x="48" y="73" font-size="13" fill="#cbd5e1">단일 씬의 반복 생성(new) 및 데이터 유실 문제를 Dictionary 캐시 + Stack 흐름 제어로 해결 (시간 복잡도 O(1))</text>
+  
+  <rect x="935" y="34" width="180" height="40" rx="8" fill="#0f172a" stroke="#475569" stroke-width="1"/>
+  <text x="1025" y="51" font-size="11" font-weight="600" fill="#94a3b8" text-anchor="middle">핵심 시간 복잡도</text>
+  <text x="1025" y="67" font-size="13" font-weight="800" fill="#38bdf8" text-anchor="middle">조회 / 전환 O(1)</text>
+
+  <!-- ==================== LEFT COLUMN: BEFORE (SINGLE SCENE PROBLEM) ==================== -->
+  <rect x="24" y="106" width="320" height="534" rx="16" fill="#fff1f2" stroke="#fecdd3" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="24" y="106" width="320" height="44" rx="16" fill="#e11d48"/>
+  <rect x="24" y="134" width="320" height="16" fill="#e11d48"/>
+  <text x="184" y="134" font-size="15" font-weight="800" fill="#ffffff" text-anchor="middle">BEFORE : 단일 씬 구조의 문제점</text>
+
+  <!-- Single Scene Box -->
+  <rect x="46" y="168" width="276" height="186" rx="12" fill="#ffffff" stroke="#fda4af" stroke-width="1.5" filter="url(#shadow-sm)"/>
+  <rect x="60" y="180" width="120" height="24" rx="6" fill="#ffe4e6"/>
+  <text x="120" y="196" font-size="12" font-weight="700" fill="#be123c" text-anchor="middle">단일 Scene (1장)</text>
+  <text x="298" y="196" font-size="11" font-weight="600" fill="#e11d48" text-anchor="end">메모리 덮어쓰기</text>
+
+  <!-- Chaotic Overlapping Layers inside Single Scene -->
+  <rect x="64" y="216" width="140" height="42" rx="6" fill="#fef2f2" stroke="#f87171" stroke-dasharray="4 2"/>
+  <text x="134" y="234" font-size="12" font-weight="700" fill="#991b1b" text-anchor="middle">Title UI &amp; 로직</text>
+  <text x="134" y="250" font-size="10" fill="#dc2626" text-anchor="middle">코드 강결합 / 스파게티</text>
+
+  <rect x="114" y="248" width="150" height="42" rx="6" fill="#fffbeb" stroke="#fbbf24" stroke-dasharray="4 2"/>
+  <text x="189" y="266" font-size="12" font-weight="700" fill="#92400e" text-anchor="middle">Field 좌표 &amp; 데이터</text>
+  <text x="189" y="282" font-size="10" fill="#d97706" text-anchor="middle">전환 시 데이터 유실!</text>
+
+  <rect x="164" y="280" width="140" height="42" rx="6" fill="#fef2f2" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="234" y="298" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">Battle 몬스터 &amp; 턴</text>
+  <text x="234" y="314" font-size="10" fill="#dc2626" text-anchor="middle">매번 파괴 후 재생성</text>
+
+  <!-- Destroy & Recreate Cycle Diagram -->
+  <rect x="46" y="372" width="276" height="122" rx="12" fill="#ffffff" stroke="#fda4af" stroke-width="1.5" filter="url(#shadow-sm)"/>
+  <text x="184" y="394" font-size="13" font-weight="800" fill="#be123c" text-anchor="middle">화면 전환 시 반복 비용 발생</text>
+
+  <rect x="62" y="408" width="104" height="36" rx="8" fill="#fee2e2" stroke="#f87171"/>
+  <text x="114" y="424" font-size="11" font-weight="700" fill="#991b1b" text-anchor="middle">기존 화면 파괴</text>
+  <text x="114" y="438" font-size="10" fill="#b91c1c" text-anchor="middle">Destroy / GC 스파이크</text>
+
+  <rect x="202" y="408" width="104" height="36" rx="8" fill="#fee2e2" stroke="#f87171"/>
+  <text x="254" y="424" font-size="11" font-weight="700" fill="#991b1b" text-anchor="middle">새 화면 생성</text>
+  <text x="254" y="438" font-size="10" fill="#b91c1c" text-anchor="middle">new() / 프레임 드랍</text>
+
+  <path d="M 168 420 L 198 420" stroke="#ef4444" stroke-width="2" marker-end="url(#arrow-red)"/>
+  <path d="M 200 434 L 170 434" stroke="#ef4444" stroke-width="2" marker-end="url(#arrow-red)"/>
+
+  <text x="184" y="476" font-size="11.5" font-weight="600" fill="#881337" text-anchor="middle">※ 한 장의 씬에 모든 상태가 섞여 유지보수 불가</text>
+
+  <!-- Summary Pain Points -->
+  <rect x="46" y="510" width="276" height="112" rx="12" fill="#ffe4e6" stroke="#fda4af" stroke-width="1"/>
+  <text x="64" y="534" font-size="12.5" font-weight="800" fill="#9f1239">핵심 병목 3가지</text>
+  <text x="64" y="556" font-size="12" fill="#881337">1. 상태 데이터 보존 불가 (덮어쓰기)</text>
+  <text x="64" y="578" font-size="12" fill="#881337">2. 매 전환마다 객체 생성·파괴 오버헤드</text>
+  <text x="64" y="600" font-size="12" fill="#881337">3. 단일 클래스 비대화로 기능 확장 어려움</text>
+
+
+  <!-- Transition Arrow Between BEFORE & AFTER -->
+  <path d="M 348 373 L 380 373" stroke="#2563eb" stroke-width="4" marker-end="url(#arrow-blue)"/>
+  <rect x="342" y="336" width="44" height="24" rx="6" fill="#2563eb"/>
+  <text x="364" y="352" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">개선</text>
+
+
+  <!-- ==================== RIGHT SECTION: AFTER (MULTI-SCENE ARCHITECTURE) ==================== -->
+  <rect x="388" y="106" width="748" height="534" rx="16" fill="#ffffff" stroke="#bfdbfe" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="388" y="106" width="748" height="44" rx="16" fill="#1d4ed8"/>
+  <rect x="388" y="134" width="748" height="16" fill="#1d4ed8"/>
+  <text x="762" y="134" font-size="15" font-weight="800" fill="#ffffff" text-anchor="middle">AFTER : 다중 씬 캐싱 및 스택 기반 관리 구조 (SceneManager)</text>
+
+  <!-- STEP 1 & 2: SceneManager + Dictionary Cache -->
+  <rect x="410" y="168" width="420" height="248" rx="14" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5" filter="url(#shadow-sm)"/>
+  <text x="430" y="194" font-size="14" font-weight="800" fill="#1e3a8a">SceneManager (중앙 제어 및 캐시 저장소)</text>
+  <text x="430" y="212" font-size="11.5" fill="#3b82f6">ChangeScene() · PopScene() · Update()</text>
+
+  <!-- Dictionary Box -->
+  <rect x="428" y="226" width="384" height="174" rx="10" fill="#ffffff" stroke="#60a5fa" stroke-width="1.5"/>
+  <rect x="440" y="236" width="230" height="24" rx="6" fill="#dbeafe"/>
+  <text x="555" y="252" font-size="12" font-weight="800" fill="#1e40af" text-anchor="middle">Dictionary&lt;SceneType, Scene&gt;</text>
+  <text x="800" y="252" font-size="11.5" font-weight="800" fill="#059669" text-anchor="end">조회 O(1) · 파괴 안 함</text>
+
+  <!-- Cache Slots -->
+  <!-- Slot 1: TitleScene -->
+  <rect x="440" y="272" width="112" height="114" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+  <rect x="440" y="272" width="112" height="24" rx="8" fill="#475569"/>
+  <rect x="440" y="288" width="112" height="8" fill="#475569"/>
+  <text x="496" y="288" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">TitleScene</text>
+  <text x="496" y="314" font-size="10.5" font-weight="700" fill="#334155" text-anchor="middle">캐싱 완료 (대기)</text>
+  <text x="496" y="332" font-size="10" fill="#64748b" text-anchor="middle">· 메뉴 UI 상태</text>
+  <text x="496" y="348" font-size="10" fill="#64748b" text-anchor="middle">· 사운드 설정</text>
+  <rect x="454" y="360" width="84" height="18" rx="4" fill="#e2e8f0"/>
+  <text x="496" y="373" font-size="9.5" font-weight="700" fill="#475569" text-anchor="middle">최초 1회 생성됨</text>
+
+  <!-- Slot 2: FieldScene -->
+  <rect x="564" y="272" width="112" height="114" rx="8" fill="#ecfdf5" stroke="#34d399" stroke-width="2"/>
+  <rect x="564" y="272" width="112" height="24" rx="8" fill="#059669"/>
+  <rect x="564" y="288" width="112" height="8" fill="#059669"/>
+  <text x="620" y="288" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">FieldScene</text>
+  <text x="620" y="314" font-size="10.5" font-weight="700" fill="#065f46" text-anchor="middle">Exit() 후 데이터 보존</text>
+  <text x="620" y="332" font-size="10" fill="#047857" text-anchor="middle">· 플레이어 좌표 (X,Y)</text>
+  <text x="620" y="348" font-size="10" fill="#047857" text-anchor="middle">· NPC / 아이템 상태</text>
+  <rect x="578" y="360" width="84" height="18" rx="4" fill="#d1fae5"/>
+  <text x="620" y="373" font-size="9.5" font-weight="700" fill="#065f46" text-anchor="middle">복귀 시 즉시 재개</text>
+
+  <!-- Slot 3: BattleScene -->
+  <rect x="688" y="272" width="112" height="114" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="2"/>
+  <rect x="688" y="272" width="112" height="24" rx="8" fill="#2563eb"/>
+  <rect x="688" y="288" width="112" height="8" fill="#2563eb"/>
+  <text x="744" y="288" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">BattleScene</text>
+  <text x="744" y="314" font-size="10.5" font-weight="700" fill="#1e40af" text-anchor="middle">Enter()로 초기화</text>
+  <text x="744" y="332" font-size="10" fill="#1d4ed8" text-anchor="middle">· 적 몬스터 스폰</text>
+  <text x="744" y="348" font-size="10" fill="#1d4ed8" text-anchor="middle">· 턴 / 스킬 게이지</text>
+  <rect x="702" y="360" width="84" height="18" rx="4" fill="#dbeafe"/>
+  <text x="744" y="373" font-size="9.5" font-weight="700" fill="#1e40af" text-anchor="middle">현재 활성 실행 중</text>
+
+
+  <!-- STEP 3: Stack<Scene> Execution Flow -->
+  <rect x="854" y="168" width="260" height="248" rx="14" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.5" filter="url(#shadow-sm)"/>
+  <text x="984" y="194" font-size="14" font-weight="800" fill="#5b21b6" text-anchor="middle">Stack&lt;Scene&gt; (활성 흐름)</text>
+  <text x="984" y="212" font-size="11.5" fill="#7c3aed" text-anchor="middle">전환 · 복귀 연산 O(1)</text>
+
+  <!-- Stack Visual Container -->
+  <path d="M 884 232 L 884 394 L 1084 394 L 1084 232" fill="none" stroke="#8b5cf6" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- Top of Stack: BattleScene -->
+  <rect x="896" y="242" width="176" height="44" rx="8" fill="#2563eb" filter="url(#shadow-sm)"/>
+  <text x="984" y="261" font-size="12" font-weight="800" fill="#ffffff" text-anchor="middle">TOP : BattleScene</text>
+  <text x="984" y="277" font-size="10" fill="#dbeafe" text-anchor="middle">매 프레임 Update() 실행 중</text>
+
+  <!-- Middle of Stack: FieldScene -->
+  <rect x="896" y="294" width="176" height="42" rx="8" fill="#d1fae5" stroke="#10b981" stroke-width="1.5"/>
+  <text x="984" y="313" font-size="11.5" font-weight="700" fill="#065f46" text-anchor="middle">FieldScene (일시 정지)</text>
+  <text x="984" y="328" font-size="10" fill="#047857" text-anchor="middle">PopScene() 시 즉시 복귀</text>
+
+  <!-- Bottom of Stack: TitleScene -->
+  <rect x="896" y="344" width="176" height="40" rx="8" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
+  <text x="984" y="363" font-size="11.5" font-weight="700" fill="#475569" text-anchor="middle">TitleScene (기저 씬)</text>
+  <text x="984" y="377" font-size="9.5" fill="#64748b" text-anchor="middle">게임 시작 진입점</text>
+
+  <!-- Arrow from Dictionary to Stack -->
+  <path d="M 812 315 L 876 315" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#arrow-purple)"/>
+  <rect x="815" y="290" width="58" height="20" rx="4" fill="#ede9fe"/>
+  <text x="844" y="303" font-size="10" font-weight="800" fill="#6d28d9" text-anchor="middle">참조 전달</text>
+
+
+  <!-- STEP 1-2-3 ALGORITHM PIPELINE (Bottom Half of Right Section) -->
+  <rect x="410" y="434" width="704" height="188" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="430" y="460" font-size="13.5" font-weight="800" fill="#0f172a">다중 씬 전환 알고리즘 3단계 실행 흐름</text>
+
+  <!-- Step 1 Card -->
+  <rect x="428" y="474" width="206" height="132" rx="10" fill="#ffffff" stroke="#10b981" stroke-width="1.5" filter="url(#shadow-sm)"/>
+  <rect x="440" y="484" width="64" height="22" rx="5" fill="#10b981"/>
+  <text x="472" y="499" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">STEP 1</text>
+  <text x="514" y="499" font-size="12" font-weight="800" fill="#065f46">현재 씬 정리</text>
+  <text x="440" y="524" font-size="11" font-weight="700" fill="#1e293b">currentScene.Exit()</text>
+  <text x="440" y="544" font-size="10.5" fill="#475569">· 현재 화면 비활성화</text>
+  <text x="440" y="562" font-size="10.5" fill="#475569">· 파괴하지 않고 내부 변수</text>
+  <text x="448" y="578" font-size="10.5" fill="#475569">(좌표, 상태) 그대로 유지</text>
+  <text x="440" y="596" font-size="10" font-weight="700" fill="#059669">→ 데이터 유실 원천 차단</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <path d="M 636 540 L 656 540" stroke="#2563eb" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+
+  <!-- Step 2 Card -->
+  <rect x="660" y="474" width="206" height="132" rx="10" fill="#ffffff" stroke="#3b82f6" stroke-width="1.5" filter="url(#shadow-sm)"/>
+  <rect x="672" y="484" width="64" height="22" rx="5" fill="#3b82f6"/>
+  <text x="704" y="499" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">STEP 2</text>
+  <text x="746" y="499" font-size="12" font-weight="800" fill="#1e3a8a">캐시 조회·생성</text>
+  <text x="672" y="524" font-size="11" font-weight="700" fill="#1e293b">cache[targetScene]</text>
+  <text x="672" y="544" font-size="10.5" fill="#475569">· 캐시 존재 시: 즉시 반환 O(1)</text>
+  <text x="672" y="562" font-size="10.5" fill="#475569">· 미존재 시: 최초 1회만 생성</text>
+  <text x="680" y="578" font-size="10.5" fill="#475569">후 Dictionary에 등록</text>
+  <text x="672" y="596" font-size="10" font-weight="700" fill="#2563eb">→ 불필요한 new() 제거</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <path d="M 868 540 L 888 540" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#arrow-purple)"/>
+
+  <!-- Step 3 Card -->
+  <rect x="892" y="474" width="206" height="132" rx="10" fill="#ffffff" stroke="#8b5cf6" stroke-width="1.5" filter="url(#shadow-sm)"/>
+  <rect x="904" y="484" width="64" height="22" rx="5" fill="#8b5cf6"/>
+  <text x="936" y="499" font-size="11" font-weight="800" fill="#ffffff" text-anchor="middle">STEP 3</text>
+  <text x="978" y="499" font-size="12" font-weight="800" fill="#5b21b6">전환 및 실행</text>
+  <text x="904" y="524" font-size="11" font-weight="700" fill="#1e293b">Enter() &amp; Update()</text>
+  <text x="904" y="544" font-size="10.5" fill="#475569">· Stack에 Push (복귀 시 Pop)</text>
+  <text x="904" y="562" font-size="10.5" fill="#475569">· Enter()로 씬 진입 초기화</text>
+  <text x="904" y="578" font-size="10.5" fill="#475569">· 최상단 씬만 Update() 실행</text>
+  <text x="904" y="596" font-size="10" font-weight="700" fill="#7c3aed">→ 독립된 장면 로직 수행</text>
+
+
+  <!-- ==================== BOTTOM BAR: REAL GAME DIFFERENCES ==================== -->
+  <rect x="24" y="656" width="1112" height="124" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
+  <rect x="44" y="672" width="160" height="26" rx="6" fill="#334155"/>
+  <text x="124" y="689" font-size="12" font-weight="800" fill="#ffffff" text-anchor="middle">실제 상용 게임과 다른 점</text>
+  <text x="218" y="689" font-size="12" font-weight="600" fill="#475569">(학습·설계 단순화를 위해 생략된 실무 확장 요소 3가지)</text>
+
+  <!-- Diff 1 -->
+  <rect x="44" y="708" width="344" height="56" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="58" y="728" font-size="12" font-weight="800" fill="#0f172a">1. LRU 캐시 기반 메모리 자동 해제</text>
+  <text x="58" y="748" font-size="11" fill="#475569">실제 게임은 메모리 부족(OOM) 방지를 위해 오래 안 쓴 씬을 언로드</text>
+
+  <!-- Diff 2 -->
+  <rect x="408" y="708" width="344" height="56" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="422" y="728" font-size="12" font-weight="800" fill="#0f172a">2. 비동기 로딩 (Async + LoadingScene)</text>
+  <text x="422" y="748" font-size="11" fill="#475569">대형 맵 최초 생성 시 화면 멈춤을 막기 위해 백그라운드 로딩 적용</text>
+
+  <!-- Diff 3 -->
+  <rect x="772" y="708" width="344" height="56" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="786" y="728" font-size="12" font-weight="800" fill="#0f172a">3. 전역 데이터 매니저 분리</text>
+  <text x="786" y="748" font-size="11" fill="#475569">씬이 파괴되어도 데이터가 남도록 별도 DataManager·세이브 파일 사용</text>
+</svg>

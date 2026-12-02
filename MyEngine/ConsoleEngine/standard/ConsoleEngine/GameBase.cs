@@ -15,6 +15,7 @@ public abstract class GameBase
     private readonly InputState _keyboard = new InputState();     // v0.4.0
     private readonly KeyMap _keys = new KeyMap();                 // v0.4.0
     private bool _quitRequested;
+
     /// <summary>이번 프레임에 눌린 키. Update에서 물어본다. (v0.4.0)</summary>
     protected InputState Keyboard
     {
@@ -26,6 +27,7 @@ public abstract class GameBase
     {
         get { return _keys; }
     }
+
     protected GameBase(int width, int height, int framesPerSecond = 20)
     {
         _screen = new Screen(width, height);
@@ -52,12 +54,11 @@ public abstract class GameBase
                 if (!_keys.Handle(key)) Input(key);    // 명령이 없으면 Input으로
             }
             if (_quitRequested) break;
-            Update(deltaTime);                         // ② 갱신
-            _screen.Clear();                           // ③ 렌더링
+            Update(deltaTime);                     // ② 갱신
+            _screen.Clear();                       // ③ 렌더링
             Render(_screen);
             if (ShowStats) DrawStats(_screen);
             _screen.Present();
-
             float work = (float)watch.Elapsed.TotalSeconds;
             _workStats.Add(work);
             int wait = _frameMs - (int)(work * 1000f);
@@ -70,6 +71,7 @@ public abstract class GameBase
         }
         Console.CursorVisible = true;
     }
+
     /// <summary>잰 프레임 시간을 0 ~ MaxDeltaTime으로 자른다. (v0.3.0)</summary>
     public static float ClampDeltaTime(float seconds)
     {
@@ -85,9 +87,10 @@ public abstract class GameBase
         string text = $"FPS {fps:0} W {_workStats.Average * 1000f:0.0}ms";
         screen.DrawText(screen.Width - text.Length, 0, text);
     }
+
     protected void Quit() { _quitRequested = true; }
 
-    /// <summary>Keys에 묶이지 않은 키가 눌릴 때마다 불린다. 필요할 때만 override. (v0.4.0: abstract → virtual)</summary>
+    /// <summary>키가 눌릴 때마다 엔진이 부른다. 한 프레임에 여러 번 올 수 있다.</summary>
     /// <param name="key">눌린 키. 예: ConsoleKey.LeftArrow</param>
     protected virtual void Input(ConsoleKey key) { }
 

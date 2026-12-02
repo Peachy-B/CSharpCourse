@@ -32,6 +32,7 @@ public class ScreenTests
         Assert.Equal(' ', screen.GetChar(0, 0));
         Assert.Equal(' ', screen.GetChar(9, 4));
     }
+
     [Fact]
     public void DrawText_StopsAtRightEdge()
     {

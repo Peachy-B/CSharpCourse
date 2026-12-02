@@ -1,6 +1,0 @@
-C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\FrameStatsTest\obj\Debug\net9.0\FrameStatsTest.csproj.AssemblyReference.cache
-C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\FrameStatsTest\obj\Debug\net9.0\FrameStatsTest.GeneratedMSBuildEditorConfig.editorconfig
-C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\FrameStatsTest\obj\Debug\net9.0\FrameStatsTest.AssemblyInfoInputs.cache
-C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\FrameStatsTest\obj\Debug\net9.0\FrameStatsTest.AssemblyInfo.cs
-C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\FrameStatsTest\obj\Debug\net9.0\FrameStatsTest.csproj.CoreCompileInputs.cache
-C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\FrameStatsTest\obj\Debug\net9.0\FrameStatsTest.sourcelink.json
