@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Star Dodge & Snipe - 충돌 디버그 모드 (AABB / Circle / SAT)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0b0e14; color: #e2e8f0; font-family: 'Malgun Gothic', sans-serif; overflow: hidden; user-select: none; }
+  canvas { display: block; }
+  #ui {
+    position: absolute; top: 15px; left: 15px; pointer-events: none;
+    background: rgba(15, 23, 42, 0.8); padding: 12px 16px; border-radius: 8px; border: 1px solid #334155;
+  }
+  #ui h1 { font-size: 18px; color: #38bdf8; margin-bottom: 6px; }
+  #ui p { font-size: 13px; line-height: 1.5; color: #cbd5e1; }
+  .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-weight: bold; font-size: 12px; }
+  #debug-panel {
+    position: absolute; top: 15px; right: 15px;
+    background: rgba(15, 23, 42, 0.85); padding: 12px 16px; border-radius: 8px; border: 1px solid #475569;
+    font-size: 13px;
+  }
+  #debug-panel label { display: block; margin-top: 6px; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <h1>Star Dodge &amp; Snipe (디버그 데모)</h1>
+  <p><b>우클릭</b>: 이동 | <b>S</b>: 정지 | <b>A + 좌클릭</b>: 사격 | <b>B</b>: 디버그 히트박스 ON/OFF</p>
+  <p id="status-text" style="margin-top:6px; color:#fbbf24;">현재 충돌 감지: 없음</p>
+</div>
+
+<div id="debug-panel">
+  <strong>[충돌 알고리즘 표시 설정]</strong>
+  <label style="color:#4ade80;"><input type="checkbox" id="chk-aabb" checked> AABB (초록 점선 박스)</label>
+  <label style="color:#facc15;"><input type="checkbox" id="chk-circle" checked> Circle (노란 원형)</label>
+  <label style="color:#38bdf8;"><input type="checkbox" id="chk-sat" checked> SAT (하늘 회전 다각형)</label>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+
+window.addEventListener('resize', () => {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+});
+
+// ==========================================
+// 1. 3가지 충돌 알고리즘 및 디버그 렌더러
+// ==========================================
+const CollisionDebug = {
+  enabled: true,
+
+  checkAABB(a, b) {
+    const aLeft = a.x - a.width / 2, aRight = a.x + a.width / 2;
+    const aTop = a.y - a.height / 2, aBottom = a.y + a.height / 2;
+    const bLeft = b.x - b.width / 2, bRight = b.x + b.width / 2;
+    const bTop = b.y - b.height / 2, bBottom = b.y + b.height / 2;
+    return aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop;
+  },
+
+  checkCircle(a, b) {
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
+    return Math.hypot(dx, dy) < (a.radius + b.radius);
+  },
+
+  getVertices(obj) {
+    const hw = obj.width / 2;
+    const hh = obj.height / 2;
+    const cos = Math.cos(obj.angle || 0);
+    const sin = Math.sin(obj.angle || 0);
+    const corners = [
+      { x: -hw, y: -hh }, { x: hw, y: -hh },
+      { x: hw, y: hh },   { x: -hw, y: hh }
+    ];
+    return corners.map(p => ({
+      x: obj.x + (p.x * cos - p.y * sin),
+      y: obj.y + (p.x * sin + p.y * cos)
+    }));
+  },
+
+  checkSAT(a, b) {
+    const polyA = this.getVertices(a);
+    const polyB = this.getVertices(b);
+    const polygons = [polyA, polyB];
+
+    for (let i = 0; i < polygons.length; i++) {
+      const polygon = polygons[i];
+      for (let j = 0; j < polygon.length; j++) {
+        const p1 = polygon[j];
+        const p2 = polygon[(j + 1) % polygon.length];
+        const normal = { x: -(p2.y - p1.y), y: p2.x - p1.x };
+
+        let minA = Infinity, maxA = -Infinity;
+        for (const p of polyA) {
+          const proj = normal.x * p.x + normal.y * p.y;
+          if (proj < minA) minA = proj;
+          if (proj > maxA) maxA = proj;
+        }
+
+        let minB = Infinity, maxB = -Infinity;
+        for (const p of polyB) {
+          const proj = normal.x * p.x + normal.y * p.y;
+          if (proj < minB) minB = proj;
+          if (proj > maxB) maxB = proj;
+        }
+
+        if (maxA < minB || maxB < minA) return false;
+      }
+    }
+    return true;
+  },
+
+  render(ctx, entities) {
+    if (!this.enabled) return;
+
+    const showAABB = document.getElementById('chk-aabb').checked;
+    const showCircle = document.getElementById('chk-circle').checked;
+    const showSAT = document.getElementById('chk-sat').checked;
+
+    ctx.save();
+    ctx.lineWidth = 1.5;
+
+    entities.forEach(ent => {
+      // AABB
+      if (showAABB) {
+        ctx.strokeStyle = ent.hitAABB ? '#ef4444' : '#4ade80';
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(ent.x - ent.width / 2, ent.y - ent.height / 2, ent.width, ent.height);
+      }
+      // Circle
+      if (showCircle) {
+        ctx.strokeStyle = ent.hitCircle ? '#ef4444' : '#facc15';
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(ent.x, ent.y, ent.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // SAT
+      if (showSAT) {
+        ctx.strokeStyle = ent.hitSAT ? '#ef4444' : '#38bdf8';
+        ctx.setLineDash([]);
+        const verts = this.getVertices(ent);
+        ctx.beginPath();
+        ctx.moveTo(verts[0].x, verts[0].y);
+        for (let i = 1; i < verts.length; i++) ctx.lineTo(verts[i].x, verts[i].y);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    });
+
+    ctx.restore();
+  }
+};
+
+// ==========================================
+// 2. 데모용 게임 엔티티 및 조작 로직
+// ==========================================
+const player = {
+  x: W / 2, y: H / 2,
+  vx: 0, vy: 0,
+  targetX: W / 2, targetY: H / 2,
+  moving: false,
+  width: 44, height: 28, radius: 20,
+  angle: 0, speed: 4.5,
+  hitAABB: false, hitCircle: false, hitSAT: false
+};
+
+const enemies = [];
+const bullets = [];
+let aimMode = false;
+let mouseX = W / 2, mouseY = H / 2;
+
+for (let i = 0; i < 8; i++) {
+  enemies.push({
+    x: Math.random() * W,
+    y: Math.random() * H,
+    vx: (Math.random() - 0.5) * 2.5,
+    vy: (Math.random() - 0.5) * 2.5,
+    width: 50 + Math.random() * 20,
+    height: 24 + Math.random() * 16,
+    radius: 22,
+    angle: Math.random() * Math.PI * 2,
+    rotSpeed: (Math.random() - 0.5) * 0.04,
+    hitAABB: false, hitCircle: false, hitSAT: false
+  });
+}
+
+window.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  player.targetX = e.clientX;
+  player.targetY = e.clientY;
+  player.moving = true;
+});
+
+window.addEventListener('mousemove', e => {
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+});
+
+window.addEventListener('keydown', e => {
+  const key = e.key.toLowerCase();
+  if (key === 'b') {
+    CollisionDebug.enabled = !CollisionDebug.enabled;
+  } else if (key === 's') {
+    player.moving = false;
+    player.vx *= 0.2;
+    player.vy *= 0.2;
+  } else if (key === 'a') {
+    aimMode = true;
+  }
+});
+
+window.addEventListener('keyup', e => {
+  if (e.key.toLowerCase() === 'a') aimMode = false;
+});
+
+window.addEventListener('mousedown', e => {
+  if (e.button === 0 && aimMode) {
+    const ang = Math.atan2(e.clientY - player.y, e.clientX - player.x);
+    bullets.push({
+      x: player.x, y: player.y,
+      vx: Math.cos(ang) * 10, vy: Math.sin(ang) * 10,
+      width: 14, height: 6, radius: 6, angle: ang,
+      hitAABB: false, hitCircle: false, hitSAT: false
+    });
+    aimMode = false;
+  }
+});
+
+function update() {
+  // 플레이어 이동
+  if (player.moving) {
+    const dx = player.targetX - player.x;
+    const dy = player.targetY - player.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 5) {
+      player.angle = Math.atan2(dy, dx);
+      player.vx = Math.cos(player.angle) * player.speed;
+      player.vy = Math.sin(player.angle) * player.speed;
+    } else {
+      player.moving = false;
+      player.vx = 0; player.vy = 0;
+    }
+  } else {
+    player.vx *= 0.92;
+    player.vy *= 0.92;
+  }
+  player.x += player.vx;
+  player.y += player.vy;
+
+  // 상태 초기화
+  player.hitAABB = player.hitCircle = player.hitSAT = false;
+  let activeCollisions = [];
+
+  // 적 업데이트 및 플레이어와 3종 충돌 검사
+  enemies.forEach(en => {
+    en.x += en.vx;
+    en.y += en.vy;
+    en.angle += en.rotSpeed;
+
+    if (en.x < 0 || en.x > W) en.vx *= -1;
+    if (en.y < 0 || en.y > H) en.vy *= -1;
+
+    en.hitAABB = CollisionDebug.checkAABB(player, en);
+    en.hitCircle = CollisionDebug.checkCircle(player, en);
+    en.hitSAT = CollisionDebug.checkSAT(player, en);
+
+    if (en.hitAABB) { player.hitAABB = true; activeCollisions.push('AABB'); }
+    if (en.hitCircle) { player.hitCircle = true; activeCollisions.push('Circle'); }
+    if (en.hitSAT) { player.hitSAT = true; activeCollisions.push('SAT'); }
+  });
+
+  // 투사체 업데이트
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.x += b.vx;
+    b.y += b.vy;
+    if (b.x < 0 || b.x > W || b.y < 0 || b.y > H) {
+      bullets.splice(i, 1);
+      continue;
+    }
+    enemies.forEach(en => {
+      if (CollisionDebug.checkSAT(b, en)) {
+        b.hitSAT = true;
+        en.hitSAT = true;
+      }
+    });
+  }
+
+  const uniqueHits = [...new Set(activeCollisions)];
+  document.getElementById('status-text').innerText =
+    uniqueHits.length > 0 ? `충돌 감지됨: ${uniqueHits.join(', ')}` : '현재 충돌 감지: 없음';
+}
+
+function drawShip(obj, color) {
+  ctx.save();
+  ctx.translate(obj.x, obj.y);
+  ctx.rotate(obj.angle);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(obj.width / 2, 0);
+  ctx.lineTo(-obj.width / 2, -obj.height / 2);
+  ctx.lineTo(-obj.width / 3, 0);
+  ctx.lineTo(-obj.width / 2, obj.height / 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // 이동 목표점 표시
+  if (player.moving) {
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+    ctx.beginPath();
+    ctx.arc(player.targetX, player.targetY, 8, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 사격 사거리 표시
+  if (aimMode) {
+    ctx.strokeStyle = 'rgba(248, 113, 113, 0.35)';
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, 260, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 엔티티 렌더링
+  drawShip(player, '#38bdf8');
+  enemies.forEach(en => drawShip(en, '#94a3b8'));
+  bullets.forEach(b => drawShip(b, '#fbbf24'));
+
+  // 디버그 레이어 렌더링
+  CollisionDebug.render(ctx, [player, ...enemies, ...bullets]);
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>

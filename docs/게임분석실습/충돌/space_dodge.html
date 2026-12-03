@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Star Dodge & Snipe</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  body { background-color: #05050a; overflow: hidden; font-family: 'Malgun Gothic', sans-serif; color: #fff; }
+  canvas { display: block; }
+  
+  /* 상단 UI */
+  #ui-top {
+    position: absolute; top: 15px; left: 20px;
+    background: rgba(10, 15, 30, 0.75); border: 1px solid #2a3b5c;
+    padding: 12px 20px; border-radius: 8px; pointer-events: none;
+    line-height: 1.6; font-size: 15px;
+  }
+  .highlight { color: #4deeea; font-weight: bold; }
+  .gold { color: #ffd700; font-weight: bold; }
+
+  /* 하단 업그레이드 UI */
+  #ui-bottom {
+    position: absolute; bottom: 20px; left: 20px;
+    display: flex; gap: 15px;
+  }
+  .upgrade-btn {
+    background: rgba(15, 25, 45, 0.85); border: 2px solid #3a507b;
+    color: #fff; padding: 10px 16px; border-radius: 8px; cursor: pointer;
+    transition: 0.15s; text-align: left;
+  }
+  .upgrade-btn:hover { border-color: #4deeea; background: rgba(25, 40, 70, 0.95); }
+  .upgrade-btn.disabled { opacity: 0.45; cursor: not-allowed; border-color: #222; }
+  .key-badge {
+    display: inline-block; background: #4deeea; color: #000;
+    font-weight: bold; padding: 1px 6px; border-radius: 4px; margin-right: 5px;
+  }
+
+  /* 조작법 안내 */
+  #controls-info {
+    position: absolute; top: 15px; right: 20px;
+    background: rgba(10, 15, 30, 0.75); border: 1px solid #2a3b5c;
+    padding: 12px 16px; border-radius: 8px; font-size: 13px; color: #bbb;
+    pointer-events: none; line-height: 1.6;
+  }
+
+  /* 게임 오버 모달 */
+  #gameover-screen {
+    display: none; position: absolute; inset: 0;
+    background: rgba(0, 0, 0, 0.8);
+    flex-direction: column; justify-content: center; align-items: center;
+    z-index: 10;
+  }
+  #gameover-screen h1 { font-size: 48px; color: #ff4757; margin-bottom: 15px; }
+  #gameover-screen p { font-size: 20px; margin-bottom: 8px; }
+  #restart-btn {
+    margin-top: 25px; padding: 12px 30px; font-size: 18px; font-weight: bold;
+    background: #4deeea; color: #000; border: none; border-radius: 6px; cursor: pointer;
+  }
+  #restart-btn:hover { background: #3bc9c5; }
+</style>
+</head>
+<body>
+
+<div id="ui-top">
+  <div>보유 점수(자원): <span id="score-cur" class="gold">0</span> 점</div>
+  <div>누적 점수: <span id="score-total" class="highlight">0</span> 점 (최고기록: <span id="score-best" class="gold">0</span> 점)</div>
+  <div>공격력: <span id="stat-atk" class="highlight">1</span> | 보호막: <span id="stat-shield" class="highlight">없음</span></div>
+</div>
+
+<div id="controls-info">
+  <b style="color:#fff">[조작 방법]</b><br>
+  • <b>우클릭</b> : 이동 명령<br>
+  • <b>S</b> : 정지 (관성 감속)<br>
+  • <b>A + 좌클릭</b> : 사거리 표시 및 대상 사격<br>
+  • <b>D</b> : 공격력 +1 업그레이드 (15점)<br>
+  • <b>F</b> : 보호막 구입 (30점)
+</div>
+
+<div id="ui-bottom">
+  <button id="btn-atk" class="upgrade-btn" onclick="buyAttack()">
+    <div><span class="key-badge">D</span> 공격력 +1 업그레이드</div>
+    <div style="font-size:13px; color:#ffd700; margin-top:4px;">비용: 15점</div>
+  </button>
+  <button id="btn-shield" class="upgrade-btn" onclick="buyShield()">
+    <div><span class="key-badge">F</span> 보호막 장착 (피격 시 2초 무적)</div>
+    <div style="font-size:13px; color:#ffd700; margin-top:4px;">비용: 30점</div>
+  </button>
+</div>
+
+<div id="gameover-screen">
+  <h1>GAME OVER</h1>
+  <p>이번 판 누적 점수: <span id="final-score" class="highlight">0</span> 점</p>
+  <p>역대 최고 기록: <span id="final-best" class="gold">0</span> 점</p>
+  <button id="restart-btn" onclick="initGame()">다시 시작 (Space)</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// 월드 및 물리 상수
+const WORLD_SIZE = 4200;
+const ENEMY_COUNT = 260; // 수백 개의 비행체
+const MAX_SPEED = 240;   // 전투기와 비행체의 동일한 최고 속도 (px/s)
+const PLAYER_ACCEL_TIME = 1.0; // 전투기 최고속도 도달 시간 (1초)
+const ENEMY_ACCEL_TIME = 0.2;  // 비행체 최고속도 도달 시간 (0.2초)
+const PLAYER_ACCEL = MAX_SPEED / PLAYER_ACCEL_TIME;
+const ENEMY_ACCEL = MAX_SPEED / ENEMY_ACCEL_TIME;
+const ATTACK_RANGE = 270;
+
+let width, height;
+function resize() {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// 게임 상태 변수
+let gameState = 'PLAYING';
+let currentScore = 0;
+let totalScore = 0;
+let bestScore = parseInt(localStorage.getItem('space_dodge_best') || '0', 10);
+
+let isAttackMode = false;
+let mouseScreen = { x: 0, y: 0 };
+let movePing = null;
+let lasers = [];
+let particles = [];
+let stars = [];
+
+// 플레이어 객체
+let player = {};
+let enemies = [];
+
+// 배경 별 생성
+for (let i = 0; i < 600; i++) {
+  stars.push({
+    x: Math.random() * WORLD_SIZE,
+    y: Math.random() * WORLD_SIZE,
+    size: Math.random() * 2 + 0.5,
+    alpha: Math.random() * 0.8 + 0.2
+  });
+}
+
+function initGame() {
+  gameState = 'PLAYING';
+  currentScore = 0;
+  totalScore = 0;
+  isAttackMode = false;
+  movePing = null;
+  lasers = [];
+  particles = [];
+  document.getElementById('gameover-screen').style.display = 'none';
+
+  player = {
+    x: WORLD_SIZE / 2,
+    y: WORLD_SIZE / 2,
+    vx: 0,
+    vy: 0,
+    radius: 14,
+    angle: -Math.PI / 2,
+    atk: 1,
+    hasShield: false,
+    invulnTimer: 0,
+    // 명령 상태: 'IDLE' | 'MOVE' | 'STOP' | 'ATTACK_MOVE'
+    order: 'IDLE',
+    targetPos: null,
+    targetEnemy: null
+  };
+
+  enemies = [];
+  for (let i = 0; i < ENEMY_COUNT; i++) {
+    spawnEnemy(true);
+  }
+  updateUI();
+}
+
+function spawnEnemy(avoidCenter = false) {
+  let x, y;
+  do {
+    x = Math.random() * (WORLD_SIZE - 100) + 50;
+    y = Math.random() * (WORLD_SIZE - 100) + 50;
+  } while (avoidCenter && Math.hypot(x - WORLD_SIZE / 2, y - WORLD_SIZE / 2) < 450);
+
+  // 대부분 체력 2, 극히 일부 체력 3, 4, 5
+  const rand = Math.random();
+  let maxHp = 2;
+  if (rand > 0.97) maxHp = 5;
+  else if (rand > 0.93) maxHp = 4;
+  else if (rand > 0.87) maxHp = 3;
+
+  const radius = 12 + (maxHp - 2) * 4;
+  const angle = Math.random() * Math.PI * 2;
+
+  enemies.push({
+    x, y,
+    vx: Math.cos(angle) * MAX_SPEED * 0.4,
+    vy: Math.sin(angle) * MAX_SPEED * 0.4,
+    radius,
+    hp: maxHp,
+    maxHp,
+    moveAngle: angle,
+    aiTimer: Math.random() * 4 + 2, // 둔하고 활동성이 적음 (2~6초마다 방향 전환)
+    isMoving: Math.random() > 0.3
+  });
+}
+
+// 업그레이드 함수
+function buyAttack() {
+  if (gameState !== 'PLAYING' || currentScore < 15) return;
+  currentScore -= 15;
+  player.atk += 1;
+  createParticles(player.x, player.y, '#4deeea', 12);
+  updateUI();
+}
+
+function buyShield() {
+  if (gameState !== 'PLAYING' || currentScore < 30 || player.hasShield) return;
+  currentScore -= 30;
+  player.hasShield = true;
+  createParticles(player.x, player.y, '#ffffff', 16);
+  updateUI();
+}
+
+function updateUI() {
+  document.getElementById('score-cur').textContent = currentScore;
+  document.getElementById('score-total').textContent = totalScore;
+  if (totalScore > bestScore) {
+    bestScore = totalScore;
+    localStorage.setItem('space_dodge_best', bestScore);
+  }
+  document.getElementById('score-best').textContent = bestScore;
+  document.getElementById('stat-atk').textContent = player.atk;
+  document.getElementById('stat-shield').textContent = player.hasShield ? '활성화됨' : '없음';
+
+  const btnAtk = document.getElementById('btn-atk');
+  const btnShield = document.getElementById('btn-shield');
+  btnAtk.classList.toggle('disabled', currentScore < 15);
+  btnShield.classList.toggle('disabled', currentScore < 30 || player.hasShield);
+}
+
+// 입력 이벤트
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('mousemove', e => {
+  mouseScreen.x = e.clientX;
+  mouseScreen.y = e.clientY;
+});
+
+window.addEventListener('keydown', e => {
+  if (gameState === 'GAMEOVER') {
+    if (e.code === 'Space') initGame();
+    return;
+  }
+
+  const key = e.key.toLowerCase();
+  if (key === 'a') {
+    isAttackMode = true;
+    canvas.style.cursor = 'crosshair';
+  } else if (key === 's') {
+    // 정지 명령
+    isAttackMode = false;
+    canvas.style.cursor = 'default';
+    player.order = 'STOP';
+    player.targetPos = null;
+    player.targetEnemy = null;
+  } else if (key === 'd') {
+    buyAttack();
+  } else if (key === 'f') {
+    buyShield();
+  } else if (key === 'escape') {
+    isAttackMode = false;
+    canvas.style.cursor = 'default';
+  }
+});
+
+canvas.addEventListener('mousedown', e => {
+  if (gameState !== 'PLAYING') return;
+
+  const camX = player.x - width / 2;
+  const camY = player.y - height / 2;
+  const worldX = e.clientX + camX;
+  const worldY = e.clientY + camY;
+
+  // 우클릭: 이동 명령 (공격준비 상태 해제)
+  if (e.button === 2) {
+    isAttackMode = false;
+    canvas.style.cursor = 'default';
+    player.order = 'MOVE';
+    player.targetPos = {
+      x: Math.max(player.radius, Math.min(WORLD_SIZE - player.radius, worldX)),
+      y: Math.max(player.radius, Math.min(WORLD_SIZE - player.radius, worldY))
+    };
+    player.targetEnemy = null;
+    movePing = { x: player.targetPos.x, y: player.targetPos.y, timer: 0.5 };
+  }
+
+  // 좌클릭: A를 누른 상태(공격 준비)일 때 비행체 직접 클릭하여 공격
+  if (e.button === 0 && isAttackMode) {
+    // 클릭한 위치 주변의 비행체 탐색 (클릭 판정 여유 +8px)
+    let clickedEnemy = null;
+    let minDist = Infinity;
+    for (const enemy of enemies) {
+      const dist = Math.hypot(enemy.x - worldX, enemy.y - worldY);
+      if (dist <= enemy.radius + 10 && dist < minDist) {
+        minDist = dist;
+        clickedEnemy = enemy;
+      }
+    }
+
+    // 공격명령 수행 시 공격준비 상태 해제
+    isAttackMode = false;
+    canvas.style.cursor = 'default';
+
+    if (clickedEnemy) {
+      const distToPlayer = Math.hypot(clickedEnemy.x - player.x, clickedEnemy.y - player.y);
+      if (distToPlayer <= ATTACK_RANGE) {
+        // 사거리 내: 즉시 공격 수행, 직전의 이동명령은 그대로 유지!
+        fireAtEnemy(clickedEnemy);
+      } else {
+        // 사거리 밖: 사거리 내로 접근 후 공격
+        player.order = 'ATTACK_MOVE';
+        player.targetEnemy = clickedEnemy;
+      }
+    }
+  }
+});
+
+function fireAtEnemy(enemy) {
+  // 레이저 이펙트 추가
+  lasers.push({
+    x1: player.x, y1: player.y,
+    x2: enemy.x, y2: enemy.y,
+    timer: 0.18
+  });
+
+  // 전투기 기수를 타겟 방향으로 살짝 회전
+  player.angle = Math.atan2(enemy.y - player.y, enemy.x - player.x);
+
+  enemy.hp -= player.atk;
+  createParticles(enemy.x, enemy.y, '#ff9f43', 8);
+
+  if (enemy.hp <= 0) {
+    // 기본 1점 + 높은 체력(3이상) 추가점수
+    const bonus = enemy.maxHp > 2 ? (enemy.maxHp - 2) : 0;
+    const earned = 1 + bonus;
+    currentScore += earned;
+    totalScore += earned;
+
+    createParticles(enemy.x, enemy.y, '#ff4757', 20);
+    const idx = enemies.indexOf(enemy);
+    if (idx > -1) enemies.splice(idx, 1);
+
+    // 필드 밀도 유지를 위해 외곽에 새 비행체 보충
+    spawnEnemy(false);
+    updateUI();
+  }
+}
+
+function createParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = Math.random() * 140 + 30;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0.4 + Math.random() * 0.2,
+      maxLife: 0.6,
+      color
+    });
+  }
+}
+
+// 가속도 기반 속도 조절 헬퍼
+function steerTowards(entity, targetVx, targetVy, accel, dt) {
+  const dvx = targetVx - entity.vx;
+  const dvy = targetVy - entity.vy;
+  const dist = Math.hypot(dvx, dvy);
+  if (dist > 0.001) {
+    const step = accel * dt;
+    if (dist <= step) {
+      entity.vx = targetVx;
+      entity.vy = targetVy;
+    } else {
+      entity.vx += (dvx / dist) * step;
+      entity.vy += (dvy / dist) * step;
+    }
+  }
+}
+
+function update(dt) {
+  if (gameState !== 'PLAYING') return;
+
+  if (player.invulnTimer > 0) {
+    player.invulnTimer -= dt;
+  }
+
+  // 1. 플레이어 이동 및 가속도 처리
+  let desiredVx = 0;
+  let desiredVy = 0;
+
+  if (player.order === 'ATTACK_MOVE') {
+    if (!player.targetEnemy || player.targetEnemy.hp <= 0 || !enemies.includes(player.targetEnemy)) {
+      player.order = 'STOP';
+      player.targetEnemy = null;
+    } else {
+      const dist = Math.hypot(player.targetEnemy.x - player.x, player.targetEnemy.y - player.y);
+      if (dist <= ATTACK_RANGE) {
+        fireAtEnemy(player.targetEnemy);
+        player.order = 'STOP';
+        player.targetEnemy = null;
+      } else {
+        const angle = Math.atan2(player.targetEnemy.y - player.y, player.targetEnemy.x - player.x);
+        desiredVx = Math.cos(angle) * MAX_SPEED;
+        desiredVy = Math.sin(angle) * MAX_SPEED;
+      }
+    }
+  } else if (player.order === 'MOVE' && player.targetPos) {
+    const dx = player.targetPos.x - player.x;
+    const dy = player.targetPos.y - player.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 8) {
+      player.order = 'STOP';
+      player.targetPos = null;
+    } else {
+      const angle = Math.atan2(dy, dx);
+      desiredVx = Math.cos(angle) * MAX_SPEED;
+      desiredVy = Math.sin(angle) * MAX_SPEED;
+    }
+  } else if (player.order === 'STOP' || player.order === 'IDLE') {
+    desiredVx = 0;
+    desiredVy = 0;
+  }
+
+  // 전투기 가속도 적용 (1초 만에 최고속도 도달 및 감속)
+  steerTowards(player, desiredVx, desiredVy, PLAYER_ACCEL, dt);
+
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
+
+  // 월드 경계 제한
+  player.x = Math.max(player.radius, Math.min(WORLD_SIZE - player.radius, player.x));
+  player.y = Math.max(player.radius, Math.min(WORLD_SIZE - player.radius, player.y));
+
+  if (Math.hypot(player.vx, player.vy) > 10) {
+    player.angle = Math.atan2(player.vy, player.vx);
+  }
+
+  // 2. 비행체 AI 및 가속도 처리 (활동성이 적고 둔하게 움직임)
+  for (const enemy of enemies) {
+    enemy.aiTimer -= dt;
+    if (enemy.aiTimer <= 0) {
+      enemy.aiTimer = Math.random() * 5 + 2.5; // 2.5~7.5초 간격으로 느리게 판단
+      // 35% 확률로 제자리에 멈춰 서성임, 65% 확률로 느리게 방향 전환
+      if (Math.random() < 0.35) {
+        enemy.isMoving = false;
+      } else {
+        enemy.isMoving = true;
+        enemy.moveAngle += (Math.random() - 0.5) * Math.PI * 1.2;
+      }
+    }
+
+    // 벽 근처에서 부드럽게 안쪽으로 방향 전환
+    const margin = 120;
+    if (enemy.x < margin) enemy.moveAngle = 0;
+    else if (enemy.x > WORLD_SIZE - margin) enemy.moveAngle = Math.PI;
+    if (enemy.y < margin) enemy.moveAngle = Math.PI / 2;
+    else if (enemy.y > WORLD_SIZE - margin) enemy.moveAngle = -Math.PI / 2;
+
+    // 최고속도는 전투기와 같지만, 평소엔 둔하게 느린 순항 속도(최고속도의 35%)로 이동
+    const cruiseSpeed = enemy.isMoving ? MAX_SPEED * 0.35 : 0;
+    const targetVx = Math.cos(enemy.moveAngle) * cruiseSpeed;
+    const targetVy = Math.sin(enemy.moveAngle) * cruiseSpeed;
+
+    // 비행체 가속도 적용 (0.2초 도달 기준 가속력)
+    steerTowards(enemy, targetVx, targetVy, ENEMY_ACCEL, dt);
+
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+
+    // 플레이어와 충돌 판정
+    const dist = Math.hypot(enemy.x - player.x, enemy.y - player.y);
+    if (dist < enemy.radius + player.radius - 2) {
+      handlePlayerHit();
+      if (gameState === 'GAMEOVER') return;
+    }
+  }
+
+  // 이펙트 업데이트
+  if (movePing) {
+    movePing.timer -= dt;
+    if (movePing.timer <= 0) movePing = null;
+  }
+
+  for (let i = lasers.length - 1; i >= 0; i--) {
+    lasers[i].timer -= dt;
+    if (lasers[i].timer <= 0) lasers.splice(i, 1);
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+function handlePlayerHit() {
+  if (player.invulnTimer > 0) return;
+
+  if (player.hasShield) {
+    // 보호막 소모 및 2초간 무적 부여
+    player.hasShield = false;
+    player.invulnTimer = 2.0;
+    createParticles(player.x, player.y, '#ffffff', 25);
+    updateUI();
+  } else {
+    // 게임 오버
+    gameState = 'GAMEOVER';
+    document.getElementById('final-score').textContent = totalScore;
+    document.getElementById('final-best').textContent = bestScore;
+    document.getElementById('gameover-screen').style.display = 'flex';
+  }
+}
+
+function draw() {
+  ctx.fillStyle = '#05050a';
+  ctx.fillRect(0, 0, width, height);
+
+  const camX = player.x - width / 2;
+  const camY = player.y - height / 2;
+
+  ctx.save();
+  ctx.translate(-camX, -camY);
+
+  // 배경 별 그리기
+  for (const s of stars) {
+    if (s.x < camX - 10 || s.x > camX + width + 10 || s.y < camY - 10 || s.y > camY + height + 10) continue;
+    ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha})`;
+    ctx.fillRect(s.x, s.y, s.size, s.size);
+  }
+
+  // 월드 외곽 경계선
+  ctx.strokeStyle = '#ff4757';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+
+  // 이동 명령 핑 표시
+  if (movePing) {
+    ctx.strokeStyle = `rgba(46, 213, 115, ${movePing.timer * 2})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(movePing.x, movePing.y, (0.5 - movePing.timer) * 45 + 5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 공격 준비(A) 상태일 때 사거리 표시
+  if (isAttackMode) {
+    ctx.strokeStyle = 'rgba(255, 71, 87, 0.7)';
+    ctx.fillStyle = 'rgba(255, 71, 87, 0.06)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, ATTACK_RANGE, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // 비행체(적) 그리기
+  for (const enemy of enemies) {
+    if (enemy.x < camX - 50 || enemy.x > camX + width + 50 || enemy.y < camY - 50 || enemy.y > camY + height + 50) continue;
+
+    // 체력별 색상 구분
+    let color = '#ff6b81'; // HP 2 기본
+    if (enemy.maxHp === 3) color = '#ffa502';
+    else if (enemy.maxHp === 4) color = '#a55eea';
+    else if (enemy.maxHp === 5) color = '#ff3838';
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // 체력 숫자 표시
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(enemy.hp, enemy.x, enemy.y);
+  }
+
+  // 레이저 발사 이펙트
+  for (const l of lasers) {
+    ctx.strokeStyle = `rgba(77, 238, 234, ${l.timer / 0.18})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(l.x1, l.y1);
+    ctx.lineTo(l.x2, l.y2);
+    ctx.stroke();
+  }
+
+  // 파티클 이펙트
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // 플레이어 전투기 그리기
+  ctx.save();
+  ctx.translate(player.x, player.y);
+
+  // 무적 상태일 때 깜빡임 효과
+  if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 15) % 2 === 0) {
+    ctx.globalAlpha = 0.4;
+  }
+
+  // 보호막 장착 시 하얀 테두리 적용
+  if (player.hasShield) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(0, 0, player.radius + 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  // 전투기 본체 (삼각형 기체)
+  ctx.rotate(player.angle);
+  ctx.fillStyle = '#4deeea';
+  ctx.beginPath();
+  ctx.moveTo(player.radius + 4, 0);
+  ctx.lineTo(-player.radius, -player.radius + 2);
+  ctx.lineTo(-player.radius * 0.6, 0);
+  ctx.lineTo(-player.radius, player.radius - 2);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+  ctx.restore();
+
+  // 우측 하단 미니맵 그리기
+  drawMinimap();
+}
+
+function drawMinimap() {
+  const mapSize = 150;
+  const pad = 20;
+  const mx = width - mapSize - pad;
+  const my = height - mapSize - pad;
+
+  ctx.fillStyle = 'rgba(10, 15, 30, 0.8)';
+  ctx.strokeStyle = '#3a507b';
+  ctx.lineWidth = 2;
+  ctx.fillRect(mx, my, mapSize, mapSize);
+  ctx.strokeRect(mx, my, mapSize, mapSize);
+
+  const scale = mapSize / WORLD_SIZE;
+
+  // 미니맵 내 비행체 위치
+  ctx.fillStyle = 'rgba(255, 107, 129, 0.7)';
+  for (const enemy of enemies) {
+    ctx.fillRect(mx + enemy.x * scale - 1, my + enemy.y * scale - 1, 2, 2);
+  }
+
+  // 미니맵 내 플레이어 위치
+  ctx.fillStyle = '#4deeea';
+  ctx.beginPath();
+  ctx.arc(mx + player.x * scale, my + player.y * scale, 3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.1);
+  lastTime = now;
+
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+initGame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
