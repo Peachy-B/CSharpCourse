@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>탑다운 슈팅 - UI 렌더링 & 깊이 버퍼 프로토타입</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background-color: #0d1117;
+    color: #e6edf3;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 16px;
+  }
+  header {
+    width: 100%;
+    max-width: 1100px;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 10px;
+    padding: 14px 20px;
+    margin-bottom: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  h1 {
+    font-size: 18px;
+    color: #58a6ff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .controls-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+    font-size: 13px;
+  }
+  .control-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: #0d1117;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid #30363d;
+  }
+  .control-group label { font-weight: bold; color: #8b949e; }
+  button {
+    background: #21262d;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    padding: 5px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 12px;
+    transition: all 0.15s;
+  }
+  button:hover { background: #30363d; }
+  button.active {
+    background: #1f6feb;
+    color: #ffffff;
+    border-color: #58a6ff;
+    font-weight: bold;
+  }
+  button.toggle-on {
+    background: #238636;
+    color: #ffffff;
+    border-color: #3fb950;
+    font-weight: bold;
+  }
+  .guide {
+    font-size: 12px;
+    color: #8b949e;
+  }
+  .guide strong { color: #f0f6fc; }
+  .stage-wrapper {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  .canvas-box {
+    position: relative;
+    border: 2px solid #30363d;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #090c10;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+  }
+  canvas {
+    display: block;
+    cursor: crosshair;
+  }
+  .canvas-label {
+    position: absolute;
+    top: 8px;
+    left: 10px;
+    background: rgba(13, 17, 23, 0.75);
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    color: #8b949e;
+    pointer-events: none;
+    border: 1px solid #30363d;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>
+    <span>탑다운 슈팅 - UI 렌더링(벡터/래스터) & UI 스타일(4종) & 깊이 버퍼(Z-Buffer)</span>
+    <span style="font-size:12px; color:#3fb950;">2.5D 깊이 정렬 + Z-Buffer 시각화</span>
+  </h1>
+  <div class="controls-bar">
+    <div class="control-group">
+      <label>렌더링 방식:</label>
+      <button id="btn-vector" class="active" onclick="setRenderMode('vector')">벡터 (Vector / SVG·선명함)</button>
+      <button id="btn-raster" onclick="setRenderMode('raster')">래스터 (Raster / 픽셀·도트)</button>
+    </div>
+
+    <div class="control-group">
+      <label>UI 스타일:</label>
+      <button id="ui-non-diegetic" class="active" onclick="setUIStyle('non-diegetic')">1. 비디제틱</button>
+      <button id="ui-diegetic" onclick="setUIStyle('diegetic')">2. 디제틱</button>
+      <button id="ui-spatial" onclick="setUIStyle('spatial')">3. 공간형</button>
+      <button id="ui-meta" onclick="setUIStyle('meta')">4. 메타</button>
+    </div>
+
+    <div class="control-group">
+      <label>깊이 버퍼 (Depth):</label>
+      <button id="btn-depth-view" onclick="toggleDepthView()">Z-버퍼 맵 보기: OFF</button>
+      <button id="btn-occlusion" class="toggle-on" onclick="toggleOcclusion()">깊이 가림(Occlusion): ON</button>
+    </div>
+  </div>
+  <div class="guide">
+    조작: <strong>마우스 이동</strong>(자동 추적 이동) | <strong>좌클릭</strong>(발사) | <strong>R키/우클릭</strong>(재장전) &nbsp;•&nbsp;
+    <strong>깊이 버퍼 효과:</strong> 2.5D 돌출 기둥/벽체와 Z축 높이에 따른 동적 정렬 및 깊이 기반 오클루전(가림 처리), 실시간 Z-Buffer(흑백 깊이 맵) 확인 가능
+  </div>
+</header>
+
+<div class="stage-wrapper">
+  <div class="canvas-box">
+    <div class="canvas-label" id="main-label">메인 뷰 (2.5D 깊이 정렬 + UI 렌더링)</div>
+    <canvas id="gameCanvas" width="760" height="540"></canvas>
+  </div>
+  <div class="canvas-box" id="depth-box" style="display:none;">
+    <div class="canvas-label">실시간 깊이 버퍼 (Z-Buffer: 밝을수록 카메라에 가까움)</div>
+    <canvas id="depthCanvas" width="320" height="540"></canvas>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const depthCanvas = document.getElementById('depthCanvas');
+const dCtx = depthCanvas.getContext('2d');
+
+// 저해상도 래스터용 오프스크린 캔버스
+const lowResCanvas = document.createElement('canvas');
+const RASTER_SCALE = 3;
+lowResCanvas.width = Math.floor(canvas.width / RASTER_SCALE);
+lowResCanvas.height = Math.floor(canvas.height / RASTER_SCALE);
+const lCtx = lowResCanvas.getContext('2d');
+
+let renderMode = 'vector'; // 'vector' | 'raster'
+let uiStyle = 'non-diegetic'; // 'non-diegetic' | 'diegetic' | 'spatial' | 'meta'
+let showDepthView = false;
+let enableOcclusion = true;
+
+// 게임 상태
+const state = {
+  mouse: { x: canvas.width / 2, y: canvas.height / 2 },
+  player: {
+    x: 380, y: 320, z: 0, height: 36, radius: 14,
+    angle: 0, hp: 100, maxHp: 100,
+    ammo: 12, maxAmmo: 12, reloading: false, reloadTimer: 0,
+    hitFlash: 0
+  },
+  bullets: [],
+  enemies: [],
+  particles: [],
+  obstacles: [
+    // 2.5D 입체 기둥 및 엄폐물 (x, y, w, d, height)
+    { x: 180, y: 170, w: 64, d: 44, height: 75, color: '#2b3544', topColor: '#445266' },
+    { x: 520, y: 160, w: 70, d: 48, height: 85, color: '#2b3544', topColor: '#445266' },
+    { x: 210, y: 370, w: 80, d: 36, height: 42, color: '#333c4a', topColor: '#4f5d73' },
+    { x: 480, y: 360, w: 56, d: 56, height: 95, color: '#26303d', topColor: '#3f4d61' },
+    { x: 350, y: 210, w: 60, d: 30, height: 28, color: '#3b4454', topColor: '#56647a' }
+  ],
+  score: 0,
+  spawnTimer: 0,
+  time: 0
+};
+
+function setRenderMode(mode) {
+  renderMode = mode;
+  document.getElementById('btn-vector').classList.toggle('active', mode === 'vector');
+  document.getElementById('btn-raster').classList.toggle('active', mode === 'raster');
+}
+
+function setUIStyle(style) {
+  uiStyle = style;
+  ['non-diegetic', 'diegetic', 'spatial', 'meta'].forEach(s => {
+    document.getElementById('ui-' + s).classList.toggle('active', s === style);
+  });
+}
+
+function toggleDepthView() {
+  showDepthView = !showDepthView;
+  const btn = document.getElementById('btn-depth-view');
+  btn.textContent = 'Z-버퍼 맵 보기: ' + (showDepthView ? 'ON' : 'OFF');
+  btn.classList.toggle('toggle-on', showDepthView);
+  document.getElementById('depth-box').style.display = showDepthView ? 'block' : 'none';
+}
+
+function toggleOcclusion() {
+  enableOcclusion = !enableOcclusion;
+  const btn = document.getElementById('btn-occlusion');
+  btn.textContent = '깊이 가림(Occlusion): ' + (enableOcclusion ? 'ON' : 'OFF');
+  btn.classList.toggle('toggle-on', enableOcclusion);
+}
+
+// 입력 이벤트
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  state.mouse.x = e.clientX - rect.left;
+  state.mouse.y = e.clientY - rect.top;
+});
+
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0) shoot();
+  if (e.button === 2) reload();
+});
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ') reload();
+});
+
+function shoot() {
+  const p = state.player;
+  if (p.reloading) return;
+  if (p.ammo <= 0) {
+    reload();
+    return;
+  }
+  p.ammo--;
+  const speed = 11;
+  const muzzleDist = 18;
+  const bx = p.x + Math.cos(p.angle) * muzzleDist;
+  const by = p.y + Math.sin(p.angle) * muzzleDist;
+  state.bullets.push({
+    x: bx, y: by, z: 22,
+    vx: Math.cos(p.angle) * speed,
+    vy: Math.sin(p.angle) * speed,
+    life: 70
+  });
+  // 총구 화염 파티클
+  for (let i = 0; i < 5; i++) {
+    const a = p.angle + (Math.random() - 0.5) * 0.5;
+    const s = 2 + Math.random() * 3;
+    state.particles.push({
+      x: bx, y: by, z: 22,
+      vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: (Math.random() - 0.3) * 1.5,
+      life: 12, maxLife: 12, color: '#ffbe0b', size: 3
+    });
+  }
+}
+
+function reload() {
+  const p = state.player;
+  if (p.reloading || p.ammo === p.maxAmmo) return;
+  p.reloading = true;
+  p.reloadTimer = 55;
+}
+
+function spawnEnemy() {
+  const edge = Math.floor(Math.random() * 4);
+  let x, y;
+  if (edge === 0) { x = Math.random() * canvas.width; y = -20; }
+  else if (edge === 1) { x = canvas.width + 20; y = Math.random() * canvas.height; }
+  else if (edge === 2) { x = Math.random() * canvas.width; y = canvas.height + 20; }
+  else { x = -20; y = Math.random() * canvas.height; }
+
+  state.enemies.push({
+    x, y, z: 0, height: 34, radius: 13,
+    hp: 30, maxHp: 30, speed: 1.3 + Math.random() * 0.7,
+    hitFlash: 0
+  });
+}
+
+// 원-사각형 충돌 해소
+function resolveCircleRect(cx, cy, r, rect) {
+  const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+  const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.d));
+  const dx = cx - closestX;
+  const dy = cy - closestY;
+  const distSq = dx * dx + dy * dy;
+  if (distSq < r * r) {
+    const dist = Math.sqrt(distSq) || 0.001;
+    const overlap = r - dist;
+    return {
+      x: cx + (dx / dist) * overlap,
+      y: cy + (dy / dist) * overlap,
+      hit: true
+    };
+  }
+  return { x: cx, y: cy, hit: false };
+}
+
+function update() {
+  state.time++;
+  const p = state.player;
+
+  // 마우스 추적 이동
+  const dx = state.mouse.x - p.x;
+  const dy = state.mouse.y - p.y;
+  const dist = Math.hypot(dx, dy);
+  p.angle = Math.atan2(dy, dx);
+
+  if (dist > 6) {
+    const moveSpeed = Math.min(3.4, dist * 0.06);
+    p.x += Math.cos(p.angle) * moveSpeed;
+    p.y += Math.sin(p.angle) * moveSpeed;
+  }
+
+  // 장애물 충돌 처리
+  for (const obs of state.obstacles) {
+    const res = resolveCircleRect(p.x, p.y, p.radius, obs);
+    p.x = res.x;
+    p.y = res.y;
+  }
+  p.x = Math.max(p.radius, Math.min(canvas.width - p.radius, p.x));
+  p.y = Math.max(p.radius, Math.min(canvas.height - p.radius, p.y));
+
+  if (p.hitFlash > 0) p.hitFlash--;
+
+  // 재장전 타이머
+  if (p.reloading) {
+    p.reloadTimer--;
+    if (p.reloadTimer <= 0) {
+      p.reloading = false;
+      p.ammo = p.maxAmmo;
+    }
+  }
+
+  // 총알 업데이트
+  for (let i = state.bullets.length - 1; i >= 0; i--) {
+    const b = state.bullets[i];
+    b.x += b.vx;
+    b.y += b.vy;
+    b.life--;
+
+    // 장애물 충돌 (높이 30 이상 장애물만 총알 막음)
+    let hitObs = false;
+    for (const obs of state.obstacles) {
+      if (obs.height >= 30 && b.x > obs.x && b.x < obs.x + obs.w && b.y > obs.y && b.y < obs.y + obs.d) {
+        hitObs = true;
+        break;
+      }
+    }
+    if (hitObs) {
+      for (let k = 0; k < 4; k++) {
+        state.particles.push({
+          x: b.x, y: b.y, z: b.z,
+          vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 4, vz: Math.random() * 2,
+          life: 14, maxLife: 14, color: '#94a3b8', size: 2.5
+        });
+      }
+      state.bullets.splice(i, 1);
+      continue;
+    }
+
+    // 적 피격
+    let hitEnemy = false;
+    for (let j = state.enemies.length - 1; j >= 0; j--) {
+      const e = state.enemies[j];
+      if (Math.hypot(b.x - e.x, b.y - e.y) < e.radius + 4) {
+        e.hp -= 15;
+        e.hitFlash = 5;
+        hitEnemy = true;
+        for (let k = 0; k < 6; k++) {
+          state.particles.push({
+            x: b.x, y: b.y, z: 20,
+            vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5, vz: Math.random() * 2.5,
+            life: 16, maxLife: 16, color: '#ff4d6d', size: 3
+          });
+        }
+        if (e.hp <= 0) {
+          state.score += 100;
+          state.enemies.splice(j, 1);
+        }
+        break;
+      }
+    }
+
+    if (hitEnemy || b.life <= 0) {
+      state.bullets.splice(i, 1);
+    }
+  }
+
+  // 적 스폰 및 이동
+  state.spawnTimer++;
+  if (state.spawnTimer > 85 && state.enemies.length < 10) {
+    spawnEnemy();
+    state.spawnTimer = 0;
+  }
+
+  for (const e of state.enemies) {
+    const ang = Math.atan2(p.y - e.y, p.x - e.x);
+    e.x += Math.cos(ang) * e.speed;
+    e.y += Math.sin(ang) * e.speed;
+    if (e.hitFlash > 0) e.hitFlash--;
+
+    for (const obs of state.obstacles) {
+      const res = resolveCircleRect(e.x, e.y, e.radius, obs);
+      e.x = res.x;
+      e.y = res.y;
+    }
+
+    // 플레이어 접촉 데미지
+    if (Math.hypot(p.x - e.x, p.y - e.y) < p.radius + e.radius) {
+      if (p.hitFlash === 0) {
+        p.hp = Math.max(0, p.hp - 12);
+        p.hitFlash = 25;
+        if (p.hp === 0) {
+          // 부활 리셋
+          p.hp = p.maxHp;
+          p.ammo = p.maxAmmo;
+          state.score = 0;
+        }
+      }
+    }
+  }
+
+  // 파티클 업데이트
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const pt = state.particles[i];
+    pt.x += pt.vx;
+    pt.y += pt.vy;
+    pt.z = Math.max(0, pt.z + pt.vz);
+    pt.vz -= 0.15;
+    pt.life--;
+    if (pt.life <= 0) state.particles.splice(i, 1);
+  }
+}
+
+// 깊이 값(Depth) 계산: 화면 아래쪽(Y가 클수록) + Z 높이가 높을수록 카메라에 가까움
+function getDepthKey(y, z = 0) {
+  return y + z * 0.25;
+}
+
+// 2.5D 투영 오프셋 (높이에 따라 위쪽으로 돌출)
+const Z_PERSPECTIVE = 0.65;
+
+function renderScene(targetCtx, isDepthPass = false) {
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // 1. 바닥 그리드 (가장 깊은 깊이: Z = 0)
+  if (isDepthPass) {
+    // 깊이 버퍼 배경 그라데이션 (위쪽: 어두움/멀리 있음 -> 아래쪽: 밝음/가까움)
+    const grad = targetCtx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#141414');
+    grad.addColorStop(1, '#4a4a4a');
+    targetCtx.fillStyle = grad;
+    targetCtx.fillRect(0, 0, W, H);
+  } else {
+    targetCtx.fillStyle = '#11161d';
+    targetCtx.fillRect(0, 0, W, H);
+
+    // 원근감 있는 바닥 타일 + 깊이 안개
+    targetCtx.lineWidth = 1;
+    const gridSize = 40;
+    for (let y = 0; y <= H; y += gridSize) {
+      const depthRatio = y / H;
+      targetCtx.strokeStyle = `rgba(56, 139, 253, ${0.06 + depthRatio * 0.12})`;
+      targetCtx.beginPath();
+      targetCtx.moveTo(0, y);
+      targetCtx.lineTo(W, y);
+      targetCtx.stroke();
+    }
+    for (let x = 0; x <= W; x += gridSize) {
+      targetCtx.strokeStyle = 'rgba(56, 139, 253, 0.09)';
+      targetCtx.beginPath();
+      targetCtx.moveTo(x, 0);
+      targetCtx.lineTo(x, H);
+      targetCtx.stroke();
+    }
+  }
+
+  // 2. 바닥 그림자 패스 (모든 객체의 접지 그림자)
+  if (!isDepthPass) {
+    targetCtx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    for (const obs of state.obstacles) {
+      targetCtx.fillRect(obs.x - 4, obs.y + 4, obs.w + 10, obs.d + 6);
+    }
+    const drawShadow = (x, y, r) => {
+      targetCtx.beginPath();
+      targetCtx.ellipse(x, y + 4, r * 1.1, r * 0.65, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+    };
+    drawShadow(state.player.x, state.player.y, state.player.radius);
+    for (const e of state.enemies) drawShadow(e.x, e.y, e.radius);
+  }
+
+  // 3. 깊이 정렬(Painter's Algorithm + Z-Buffer 정렬)을 위한 렌더 큐 구성
+  const renderQueue = [];
+
+  // 장애물 추가
+  for (const obs of state.obstacles) {
+    renderQueue.push({
+      type: 'obstacle',
+      depth: getDepthKey(obs.y + obs.d, 0),
+      data: obs
+    });
+  }
+
+  // 플레이어 추가
+  renderQueue.push({
+    type: 'player',
+    depth: getDepthKey(state.player.y, state.player.z),
+    data: state.player
+  });
+
+  // 적 추가
+  for (const e of state.enemies) {
+    renderQueue.push({
+      type: 'enemy',
+      depth: getDepthKey(e.y, e.z),
+      data: e
+    });
+  }
+
+  // 총알 추가
+  for (const b of state.bullets) {
+    renderQueue.push({
+      type: 'bullet',
+      depth: getDepthKey(b.y, b.z),
+      data: b
+    });
+  }
+
+  // 파티클 추가
+  for (const pt of state.particles) {
+    renderQueue.push({
+      type: 'particle',
+      depth: getDepthKey(pt.y, pt.z),
+      data: pt
+    });
+  }
+
+  // 깊이 가림(Occlusion) ON일 때는 Y+Z 깊이 기준으로 정렬, OFF일 때는 장애물을 항상 맨 뒤로 보냄
+  if (enableOcclusion) {
+    renderQueue.sort((a, b) => a.depth - b.depth);
+  } else {
+    renderQueue.sort((a, b) => (a.type === 'obstacle' ? -1 : 1));
+  }
+
+  // 4. 정렬된 순서대로 2.5D 객체 렌더링
+  for (const item of renderQueue) {
+    if (item.type === 'obstacle') {
+      const o = item.data;
+      const lift = o.height * Z_PERSPECTIVE;
+      const depthVal = Math.min(255, Math.floor(80 + (o.y + o.d) / H * 110 + o.height * 0.65));
+
+      // 앞면 (수직 벽면)
+      targetCtx.fillStyle = isDepthPass ? `rgb(${depthVal - 25},${depthVal - 25},${depthVal - 25})` : o.color;
+      targetCtx.fillRect(o.x, o.y + o.d - lift, o.w, lift);
+
+      // 윗면 (Z 높이만큼 돌출된 상판)
+      const topVal = Math.min(255, depthVal + 35);
+      targetCtx.fillStyle = isDepthPass ? `rgb(${topVal},${topVal},${topVal})` : o.topColor;
+      targetCtx.fillRect(o.x, o.y - lift, o.w, o.d);
+
+      if (!isDepthPass) {
+        // 상판 테두리 하이라이트 (입체감 강조)
+        targetCtx.strokeStyle = '#7688a3';
+        targetCtx.lineWidth = 1.5;
+        targetCtx.strokeRect(o.x, o.y - lift, o.w, o.d);
+      }
+    }
+    else if (item.type === 'player') {
+      const p = item.data;
+      const lift = p.height * Z_PERSPECTIVE;
+      const depthVal = Math.min(255, Math.floor(90 + p.y / H * 120 + p.height * 0.7));
+
+      // 몸통 기둥 (2.5D 입체 실린더)
+      targetCtx.fillStyle = isDepthPass
+        ? `rgb(${depthVal},${depthVal},${depthVal})`
+        : (p.hitFlash > 0 ? '#ff4d6d' : '#1f6feb');
+      targetCtx.beginPath();
+      targetCtx.arc(p.x, p.y - lift * 0.45, p.radius, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // 머리/상단부
+      targetCtx.fillStyle = isDepthPass
+        ? `rgb(${Math.min(255, depthVal + 30)},${Math.min(255, depthVal + 30)},${Math.min(255, depthVal + 30)})`
+        : (p.hitFlash > 0 ? '#ffccd5' : '#58a6ff');
+      targetCtx.beginPath();
+      targetCtx.arc(p.x, p.y - lift * 0.85, p.radius * 0.78, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // 총기 포신
+      const gunY = p.y - lift * 0.65;
+      targetCtx.strokeStyle = isDepthPass ? '#ffffff' : '#e6edf3';
+      targetCtx.lineWidth = 4;
+      targetCtx.beginPath();
+      targetCtx.moveTo(p.x, gunY);
+      targetCtx.lineTo(p.x + Math.cos(p.angle) * 22, gunY + Math.sin(p.angle) * 22);
+      targetCtx.stroke();
+
+      // [디제틱 UI] 캐릭터 총기 옆 홀로그램 탄약 게이지 & 등 뒤 체력 코어
+      if (!isDepthPass && uiStyle === 'diegetic') {
+        // 등 뒤 아크형 체력 게이지
+        const hpRatio = p.hp / p.maxHp;
+        targetCtx.strokeStyle = hpRatio > 0.4 ? '#3fb950' : '#f85149';
+        targetCtx.lineWidth = 3;
+        targetCtx.beginPath();
+        targetCtx.arc(p.x, p.y - lift * 0.85, p.radius + 4, p.angle + Math.PI - 0.9, p.angle + Math.PI + 0.9);
+        targetCtx.stroke();
+
+        // 총구 옆 홀로그램 잔탄 점
+        for (let a = 0; a < p.maxAmmo; a++) {
+          const dotAngle = p.angle - 0.45 + (a / p.maxAmmo) * 0.9;
+          const dx = p.x + Math.cos(dotAngle) * 28;
+          const dy = gunY + Math.sin(dotAngle) * 28;
+          targetCtx.fillStyle = a < p.ammo ? '#38bdf8' : 'rgba(148,163,184,0.25)';
+          targetCtx.fillRect(dx - 1.5, dy - 1.5, 3, 3);
+        }
+      }
+    }
+    else if (item.type === 'enemy') {
+      const e = item.data;
+      const lift = e.height * Z_PERSPECTIVE;
+      const depthVal = Math.min(255, Math.floor(85 + e.y / H * 120 + e.height * 0.65));
+
+      targetCtx.fillStyle = isDepthPass
+        ? `rgb(${depthVal},${depthVal},${depthVal})`
+        : (e.hitFlash > 0 ? '#ffffff' : '#da3633');
+      targetCtx.beginPath();
+      targetCtx.arc(e.x, e.y - lift * 0.45, e.radius, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      targetCtx.fillStyle = isDepthPass
+        ? `rgb(${Math.min(255, depthVal + 25)},${Math.min(255, depthVal + 25)},${Math.min(255, depthVal + 25)})`
+        : (e.hitFlash > 0 ? '#ffffff' : '#ff7b72');
+      targetCtx.beginPath();
+      targetCtx.arc(e.x, p_y_offset(e.y, lift), e.radius * 0.72, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // [공간형 UI] 적 머리 위 3D 빌보드 체력바
+      if (!isDepthPass && uiStyle === 'spatial') {
+        const barW = 28;
+        const bx = e.x - barW / 2;
+        const by = e.y - lift - 14;
+        targetCtx.fillStyle = 'rgba(0,0,0,0.7)';
+        targetCtx.fillRect(bx, by, barW, 4);
+        targetCtx.fillStyle = '#ff7b72';
+        targetCtx.fillRect(bx, by, barW * (e.hp / e.maxHp), 4);
+      }
+    }
+    else if (item.type === 'bullet') {
+      const b = item.data;
+      const lift = b.z * Z_PERSPECTIVE;
+      targetCtx.fillStyle = isDepthPass ? '#f8fafc' : '#ffbe0b';
+      targetCtx.beginPath();
+      targetCtx.arc(b.x, b.y - lift, 3.5, 0, Math.PI * 2);
+      targetCtx.fill();
+    }
+    else if (item.type === 'particle') {
+      const pt = item.data;
+      const lift = pt.z * Z_PERSPECTIVE;
+      targetCtx.fillStyle = isDepthPass ? '#cbd5e1' : pt.color;
+      targetCtx.globalAlpha = pt.life / pt.maxLife;
+      targetCtx.fillRect(pt.x - pt.size / 2, pt.y - lift - pt.size / 2, pt.size, pt.size);
+      targetCtx.globalAlpha = 1;
+    }
+  }
+
+  // 5. 장애물 뒤에 숨었을 때 깊이 실루엣 표시 (Occlusion ON일 때만 동작)
+  if (!isDepthPass && enableOcclusion) {
+    const p = state.player;
+    const pDepth = getDepthKey(p.y, p.z);
+    let occluded = false;
+    for (const obs of state.obstacles) {
+      const obsDepth = getDepthKey(obs.y + obs.d, 0);
+      const lift = obs.height * Z_PERSPECTIVE;
+      if (obsDepth > pDepth && p.x > obs.x - 10 && p.x < obs.x + obs.w + 10 &&
+          p.y - 20 > obs.y - lift && p.y < obs.y + obs.d) {
+        occluded = true;
+        break;
+      }
+    }
+    if (occluded) {
+      const lift = p.height * Z_PERSPECTIVE;
+      targetCtx.strokeStyle = 'rgba(88, 166, 255, 0.85)';
+      targetCtx.lineWidth = 2;
+      targetCtx.setLineDash([4, 3]);
+      targetCtx.beginPath();
+      targetCtx.arc(p.x, p.y - lift * 0.65, p.radius, 0, Math.PI * 2);
+      targetCtx.stroke();
+      targetCtx.setLineDash([]);
+    }
+  }
+
+  // 6. UI 스타일별 오버레이 렌더링
+  if (!isDepthPass) {
+    renderUI(targetCtx);
+  }
+}
+
+function p_y_offset(y, lift) {
+  return y - lift * 0.8;
+}
+
+function renderUI(targetCtx) {
+  const W = canvas.width;
+  const H = canvas.height;
+  const p = state.player;
+
+  if (uiStyle === 'non-diegetic') {
+    // 1. 비디제틱: 화면 상단/하단 고정 HUD
+    targetCtx.fillStyle = 'rgba(13, 17, 23, 0.82)';
+    targetCtx.fillRect(14, 14, 210, 58);
+    targetCtx.strokeStyle = '#30363d';
+    targetCtx.lineWidth = 1.5;
+    targetCtx.strokeRect(14, 14, 210, 58);
+
+    targetCtx.fillStyle = '#e6edf3';
+    targetCtx.font = 'bold 12px sans-serif';
+    targetCtx.fillText(`HP: ${p.hp} / ${p.maxHp}`, 24, 33);
+
+    targetCtx.fillStyle = '#21262d';
+    targetCtx.fillRect(24, 39, 188, 8);
+    targetCtx.fillStyle = p.hp > 35 ? '#3fb950' : '#f85149';
+    targetCtx.fillRect(24, 39, 188 * (p.hp / p.maxHp), 8);
+
+    targetCtx.fillStyle = '#58a6ff';
+    targetCtx.fillText(p.reloading ? '재장전 중...' : `AMMO: ${p.ammo} / ${p.maxAmmo}`, 24, 62);
+
+    // 우측 상단 점수
+    targetCtx.fillStyle = 'rgba(13, 17, 23, 0.82)';
+    targetCtx.fillRect(W - 144, 14, 130, 34);
+    targetCtx.strokeRect(W - 144, 14, 130, 34);
+    targetCtx.fillStyle = '#ffbe0b';
+    targetCtx.fillText(`SCORE: ${state.score}`, W - 132, 35);
+  }
+  else if (uiStyle === 'diegetic') {
+    // 2. 디제틱: 게임 세계 내부 요소(캐릭터 홀로그램) + 에임 레이저 선
+    const lift = p.height * Z_PERSPECTIVE;
+    targetCtx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+    targetCtx.lineWidth = 1;
+    targetCtx.beginPath();
+    targetCtx.moveTo(p.x, p.y - lift * 0.65);
+    targetCtx.lineTo(state.mouse.x, state.mouse.y);
+    targetCtx.stroke();
+  }
+  else if (uiStyle === 'spatial') {
+    // 3. 공간형: 캐릭터 발밑 3D 원형 링 게이지 & 마우스 커서 링
+    targetCtx.save();
+    targetCtx.translate(p.x, p.y + 4);
+    targetCtx.scale(1, 0.55); // 바닥 투영 타원
+
+    // 체력 링
+    targetCtx.strokeStyle = 'rgba(63, 185, 80, 0.85)';
+    targetCtx.lineWidth = 5;
+    targetCtx.beginPath();
+    targetCtx.arc(0, 0, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (p.hp / p.maxHp));
+    targetCtx.stroke();
+
+    // 탄약 링
+    targetCtx.strokeStyle = p.reloading ? '#ffbe0b' : 'rgba(88, 166, 255, 0.9)';
+    targetCtx.lineWidth = 4;
+    targetCtx.beginPath();
+    const ammoRatio = p.reloading ? (1 - p.reloadTimer / 55) : (p.ammo / p.maxAmmo);
+    targetCtx.arc(0, 0, 33, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ammoRatio);
+    targetCtx.stroke();
+    targetCtx.restore();
+
+    // 타겟 마커
+    targetCtx.strokeStyle = '#58a6ff';
+    targetCtx.lineWidth = 1.5;
+    targetCtx.beginPath();
+    targetCtx.arc(state.mouse.x, state.mouse.y, 10, 0, Math.PI * 2);
+    targetCtx.stroke();
+  }
+  else if (uiStyle === 'meta') {
+    // 4. 메타: 피격 시 화면 외곽 혈흔 비네트 & 재장전 경고 오버레이
+    const damageRatio = 1 - p.hp / p.maxHp;
+    if (damageRatio > 0 || p.hitFlash > 0) {
+      const alpha = Math.min(0.65, damageRatio * 0.55 + (p.hitFlash > 0 ? 0.25 : 0));
+      const rad = targetCtx.createRadialGradient(W / 2, H / 2, H * 0.28, W / 2, H / 2, W * 0.65);
+      rad.addColorStop(0, 'rgba(220, 38, 38, 0)');
+      rad.addColorStop(1, `rgba(220, 38, 38, ${alpha})`);
+      targetCtx.fillStyle = rad;
+      targetCtx.fillRect(0, 0, W, H);
+    }
+
+    if (p.reloading || p.ammo <= 3) {
+      targetCtx.fillStyle = p.reloading ? 'rgba(255, 190, 11, 0.9)' : 'rgba(248, 81, 73, 0.9)';
+      targetCtx.font = 'bold 16px sans-serif';
+      targetCtx.textAlign = 'center';
+      targetCtx.fillText(p.reloading ? '[ RELOADING... ]' : '[ LOW AMMO - PRESS R ]', W / 2, H - 32);
+      targetCtx.textAlign = 'left';
+    }
+  }
+}
+
+function loop() {
+  update();
+
+  if (renderMode === 'vector') {
+    ctx.imageSmoothingEnabled = true;
+    renderScene(ctx, false);
+  } else {
+    // 래스터(픽셀/도트) 모드: 저해상도 캔버스에 그린 뒤 최근접 이웃 보간으로 확대
+    lCtx.save();
+    lCtx.scale(1 / RASTER_SCALE, 1 / RASTER_SCALE);
+    renderScene(lCtx, false);
+    lCtx.restore();
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(lowResCanvas, 0, 0, canvas.width, canvas.height);
+  }
+
+  // 깊이 버퍼(Z-Buffer) 패널 렌더링
+  if (showDepthView) {
+    dCtx.save();
+    dCtx.scale(depthCanvas.width / canvas.width, depthCanvas.height / canvas.height);
+    renderScene(dCtx, true);
+    dCtx.restore();
+  }
+
+  requestAnimationFrame(loop);
+}
+
+// 초기 적 배치
+spawnEnemy();
+spawnEnemy();
+loop();
+</script>
+</body>
+</html>

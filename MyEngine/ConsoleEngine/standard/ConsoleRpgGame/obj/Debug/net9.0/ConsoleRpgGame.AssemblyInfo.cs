@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ConsoleRpgGame")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+b86c0bc24fbab4868b60c2fdf9fe283c9ce0c813")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c35ee0d68946b4fb3ed7b03b9b808e7cc1454b8a")]
 [assembly: System.Reflection.AssemblyProductAttribute("ConsoleRpgGame")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ConsoleRpgGame")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

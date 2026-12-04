@@ -3,8 +3,12 @@
   "WorkspaceRootPath": "C:\\GDV\\@CSharpCourse\\MyEngine\\ConsoleEngine\\standard\\",
   "Documents": [
     {
-      "AbsoluteMoniker": "D:0:0:{8A7B7871-AEE8-566D-0FFF-9DC22A683A0E}|TetrominoDodge\\TetrominoDodge.csproj|c:\\gdv\\@csharpcourse\\myengine\\consoleengine\\standard\\tetrominododge\\tetrominododge.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|",
-      "RelativeMoniker": "D:0:0:{8A7B7871-AEE8-566D-0FFF-9DC22A683A0E}|TetrominoDodge\\TetrominoDodge.csproj|solutionrelative:tetrominododge\\tetrominododge.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|"
+      "AbsoluteMoniker": "D:0:0:{6AE9CF22-7C03-2924-43AD-66CEEA534E5D}|PixelView\\PixelView.csproj|c:\\gdv\\@csharpcourse\\myengine\\consoleengine\\standard\\pixelview\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{6AE9CF22-7C03-2924-43AD-66CEEA534E5D}|PixelView\\PixelView.csproj|solutionrelative:pixelview\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{42FBDBCA-2624-2B93-6FAE-214A09012D43}|ConsoleMaze3D\\ConsoleMaze3D.csproj|c:\\gdv\\@csharpcourse\\myengine\\consoleengine\\standard\\consolemaze3d\\consolemaze3d.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|",
+      "RelativeMoniker": "D:0:0:{42FBDBCA-2624-2B93-6FAE-214A09012D43}|ConsoleMaze3D\\ConsoleMaze3D.csproj|solutionrelative:consolemaze3d\\consolemaze3d.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|"
     }
   ],
   "DocumentGroupContainers": [
@@ -19,14 +23,27 @@
             {
               "$type": "Document",
               "DocumentIndex": 0,
-              "Title": "TetrominoDodge",
-              "DocumentMoniker": "C:\\GDV\\@CSharpCourse\\MyEngine\\ConsoleEngine\\standard\\TetrominoDodge\\TetrominoDodge.csproj",
-              "RelativeDocumentMoniker": "TetrominoDodge\\TetrominoDodge.csproj",
-              "ToolTip": "C:\\GDV\\@CSharpCourse\\MyEngine\\ConsoleEngine\\standard\\TetrominoDodge\\TetrominoDodge.csproj",
-              "RelativeToolTip": "TetrominoDodge\\TetrominoDodge.csproj",
-              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Title": "Program.cs",
+              "DocumentMoniker": "C:\\GDV\\@CSharpCourse\\MyEngine\\ConsoleEngine\\standard\\PixelView\\Program.cs",
+              "RelativeDocumentMoniker": "PixelView\\Program.cs",
+              "ToolTip": "C:\\GDV\\@CSharpCourse\\MyEngine\\ConsoleEngine\\standard\\PixelView\\Program.cs",
+              "RelativeToolTip": "PixelView\\Program.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAcAAAALAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-04T10:38:45.78Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "ConsoleMaze3D",
+              "DocumentMoniker": "C:\\GDV\\@CSharpCourse\\MyEngine\\ConsoleEngine\\standard\\ConsoleMaze3D\\ConsoleMaze3D.csproj",
+              "RelativeDocumentMoniker": "ConsoleMaze3D\\ConsoleMaze3D.csproj",
+              "ToolTip": "C:\\GDV\\@CSharpCourse\\MyEngine\\ConsoleEngine\\standard\\ConsoleMaze3D\\ConsoleMaze3D.csproj",
+              "RelativeToolTip": "ConsoleMaze3D\\ConsoleMaze3D.csproj",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAA4AAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000758|",
-              "WhenOpened": "2026-12-03T10:35:39.984Z",
+              "WhenOpened": "2026-12-04T10:37:04.364Z",
               "EditorCaption": ""
             }
           ]
