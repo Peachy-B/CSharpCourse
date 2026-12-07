@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Spine 2D Skeletal Animation Platformer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background: #0d1117;
+    color: #e6edf3;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  #game-wrapper {
+    position: relative;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+    border: 2px solid #30363d;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #161b22;
+  }
+  canvas {
+    display: block;
+    background: linear-gradient(180deg, #0b1021 0%, #1b2744 60%, #2a3b5c 100%);
+  }
+  #ui-overlay {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+  }
+  .panel {
+    background: rgba(13, 17, 23, 0.78);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .panel h3 {
+    font-size: 14px;
+    color: #58a6ff;
+    margin-bottom: 4px;
+    letter-spacing: 0.5px;
+  }
+  .key {
+    display: inline-block;
+    background: #21262d;
+    border: 1px solid #484f58;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: monospace;
+    font-size: 12px;
+    color: #79c0ff;
+  }
+  .controls-bar {
+    pointer-events: auto;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    max-width: 340px;
+    justify-content: flex-end;
+  }
+  button {
+    background: #21262d;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  button:hover { background: #30363d; border-color: #8b949e; }
+  button.active {
+    background: #1f6feb;
+    color: #fff;
+    border-color: #58a6ff;
+  }
+  #status-badge {
+    margin-top: 6px;
+    font-family: monospace;
+    font-size: 12px;
+    color: #7ee787;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <canvas id="gameCanvas" width="1024" height="576"></canvas>
+  <div id="ui-overlay">
+    <div class="panel">
+      <h3>SPINE 2D SKELETAL ENGINE</h3>
+      <div><span class="key">A</span> <span class="key">D</span> / <span class="key">◀</span> <span class="key">▶</span> 이동 (달리기 블렌딩)</div>
+      <div><span class="key">W</span> / <span class="key">Space</span> 점프 & 2단 점프 (스쿼시 & 스트레치)</div>
+      <div><span class="key">J</span> / <span class="key">Z</span> / <span class="key">클릭</span> 3연타 콤보 검격</div>
+      <div><span class="key">K</span> / <span class="key">Shift</span> 잔상 대시</div>
+      <div id="status-badge">STATE: IDLE | MIX: 1.00</div>
+    </div>
+    <div class="controls-bar">
+      <button id="btn-bones" class="active">🦴 본(Bone) 표시</button>
+      <button id="btn-ik" class="active">🎯 지면 IK 보정</button>
+      <button id="btn-aim" class="active">👀 마우스 시선/상체 트래킹</button>
+      <button id="btn-slow">⏱️ 슬로우 모션 (0.3x)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * 1. SPINE-LIKE 2D SKELETAL ANIMATION & IK RUNTIME ENGINE (PURE JS)
+ * ============================================================================
+ * 실제 Spine 런타임의 핵심 아키텍처를 경량화하여 구현:
+ * - 계층적 Bone 트리 구조 (Local Transform -> World Matrix 변환)
+ * - AnimationState: 애니메이션 간 부드러운 Cross-fade(믹싱/블렌딩) 보간
+ * - IK Constraint (2-Bone Inverse Kinematics): 지형 높이에 따른 발/무릎 자동 굴절
+ * - Procedural Secondary Motion: 속도/중력에 반응하는 망토, 머리카락, 스카프 물리
+ * - Bone-attached Hitbox & Slash Trail: 무기 뼈대 끝점 좌표를 추적한 궤적 및 타격 판정
+ */
+
+class Bone {
+  constructor(name, parent = null, length = 0, x = 0, y = 0, rotation = 0, scaleX = 1, scaleY = 1) {
+    this.name = name;
+    this.parent = parent;
+    this.children = [];
+    if (parent) parent.children.push(this);
+
+    this.length = length;
+    // Setup Pose (기본 포즈)
+    this.setupX = x;
+    this.setupY = y;
+    this.setupRotation = rotation; // radians
+    this.setupScaleX = scaleX;
+    this.setupScaleY = scaleY;
+
+    // Current Local Pose (애니메이션 적용 후)
+    this.x = x;
+    this.y = y;
+    this.rotation = rotation;
+    this.scaleX = scaleX;
+    this.scaleY = scaleY;
+
+    // World Transform (최종 월드 좌표 및 행렬 성분)
+    this.worldX = 0;
+    this.worldY = 0;
+    this.worldRotation = 0;
+    this.worldScaleX = 1;
+    this.worldScaleY = 1;
+  }
+
+  setToSetupPose() {
+    this.x = this.setupX;
+    this.y = this.setupY;
+    this.rotation = this.setupRotation;
+    this.scaleX = this.setupScaleX;
+    this.scaleY = this.setupScaleY;
+  }
+
+  updateWorldTransform(flipX = false) {
+    if (this.parent) {
+      const p = this.parent;
+      const cos = Math.cos(p.worldRotation);
+      const sin = Math.sin(p.worldRotation);
+      const lx = this.x * p.worldScaleX;
+      const ly = this.y * p.worldScaleY;
+
+      this.worldX = p.worldX + (lx * cos - ly * sin);
+      this.worldY = p.worldY + (lx * sin + ly * cos);
+      this.worldRotation = p.worldRotation + this.rotation;
+      this.worldScaleX = p.worldScaleX * this.scaleX;
+      this.worldScaleY = p.worldScaleY * this.scaleY;
+    } else {
+      this.worldX = this.x;
+      this.worldY = this.y;
+      this.worldRotation = this.rotation;
+      this.worldScaleX = this.scaleX * (flipX ? -1 : 1);
+      this.worldScaleY = this.scaleY;
+    }
+
+    for (let i = 0; i < this.children.length; i++) {
+      this.children[i].updateWorldTransform(flipX);
+    }
+  }
+
+  getTipWorldPosition() {
+    const cos = Math.cos(this.worldRotation);
+    const sin = Math.sin(this.worldRotation);
+    return {
+      x: this.worldX + this.length * this.worldScaleX * cos,
+      y: this.worldY + this.length * this.worldScaleX * sin
+    };
+  }
+}
+
+// 2-Bone IK Solver (허벅지 - 종아리 - 발목 타겟)
+function solveTwoBoneIK(rootBone, midBone, targetX, targetY, bendDir = 1) {
+  const ax = rootBone.worldX;
+  const ay = rootBone.worldY;
+  const l1 = rootBone.length * Math.abs(rootBone.worldScaleX);
+  const l2 = midBone.length * Math.abs(midBone.worldScaleX);
+
+  const dx = targetX - ax;
+  const dy = targetY - ay;
+  let dist = Math.hypot(dx, dy);
+  const maxDist = (l1 + l2) * 0.995;
+  const minDist = Math.abs(l1 - l2) + 1;
+  dist = Math.max(minDist, Math.min(maxDist, dist));
+
+  const baseAngle = Math.atan2(dy, dx);
+  const cosAngle1 = (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist);
+  const angle1 = Math.acos(Math.max(-1, Math.min(1, cosAngle1)));
+
+  const cosAngle2 = (l1 * l1 + l2 * l2 - dist * dist) / (2 * l1 * l2);
+  const angle2 = Math.acos(Math.max(-1, Math.min(1, cosAngle2)));
+
+  const rootWorldRot = baseAngle - bendDir * angle1;
+  const midLocalRot = bendDir * (Math.PI - angle2);
+
+  rootBone.rotation += (rootWorldRot - rootBone.worldRotation);
+  rootBone.updateWorldTransform();
+  midBone.rotation = midLocalRot;
+  midBone.updateWorldTransform();
+}
+
+// 키프레임 보간 유틸리티
+function lerp(a, b, t) { return a + (b - a) * t; }
+function lerpAngle(a, b, t) {
+  let diff = b - a;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  return a + diff * t;
+}
+
+/**
+ * ============================================================================
+ * 2. CHARACTER SKELETON & PROCEDURAL KEYFRAME ANIMATIONS
+ * ============================================================================
+ */
+class SpineCharacter {
+  constructor(x, y) {
+    this.pos = { x, y };
+    this.vel = { x: 0, y: 0 };
+    this.facing = 1; // 1: Right, -1: Left
+    this.grounded = false;
+    this.jumpsLeft = 2;
+    this.dashTimer = 0;
+    this.dashCooldown = 0;
+
+    // 콤보 공격 상태
+    this.attackCombo = 0; // 0: none, 1, 2, 3
+    this.attackTimer = 0;
+    this.attackDuration = 0;
+    this.slashTrail = [];
+    this.afterimages = [];
+
+    // 애니메이션 상태 머신 (Cross-fading 지원)
+    this.currentAnim = 'idle';
+    this.prevAnim = 'idle';
+    this.animTime = 0;
+    this.mixTime = 0;
+    this.mixDuration = 0.15;
+
+    // 스쿼시 & 스트레치 스프링
+    this.squashX = 1;
+    this.squashY = 1;
+
+    this.buildSkeleton();
+  }
+
+  buildSkeleton() {
+    // 루트 & 골반
+    this.root = new Bone('root', null, 0, 0, 0, 0);
+    this.hip = new Bone('hip', this.root, 14, 0, -48, -Math.PI / 2);
+
+    // 척추, 가슴, 머리
+    this.torso = new Bone('torso', this.hip, 26, 14, 0, 0);
+    this.chest = new Bone('chest', this.torso, 22, 26, 0, 0);
+    this.neck = new Bone('neck', this.chest, 8, 22, 0, 0);
+    this.head = new Bone('head', this.neck, 24, 8, 0, 0);
+
+    // 스카프 / 망토 (물리 연동 본 체인)
+    this.scarf1 = new Bone('scarf1', this.neck, 22, 4, -4, Math.PI * 0.85);
+    this.scarf2 = new Bone('scarf2', this.scarf1, 24, 22, 0, 0.1);
+    this.scarf3 = new Bone('scarf3', this.scarf2, 22, 24, 0, 0.1);
+
+    // 오른팔 (앞쪽 팔 - 주무기)
+    this.armR = new Bone('armR', this.chest, 22, 18, 4, Math.PI * 0.75);
+    this.forearmR = new Bone('forearmR', this.armR, 20, 22, 0, -0.4);
+    this.handR = new Bone('handR', this.forearmR, 10, 20, 0, 0);
+    this.sword = new Bone('sword', this.handR, 68, 8, 0, -Math.PI / 2.2);
+
+    // 왼팔 (뒤쪽 팔)
+    this.armL = new Bone('armL', this.chest, 22, 18, -4, Math.PI * 0.9);
+    this.forearmL = new Bone('forearmL', this.armL, 20, 22, 0, -0.3);
+
+    // 오른다리 (앞쪽 다리)
+    this.thighR = new Bone('thighR', this.hip, 24, 2, 4, Math.PI);
+    this.shinR = new Bone('shinR', this.thighR, 24, 24, 0, 0);
+    this.footR = new Bone('footR', this.shinR, 14, 24, 0, -Math.PI / 2);
+
+    // 왼다리 (뒤쪽 다리)
+    this.thighL = new Bone('thighL', this.hip, 24, 2, -4, Math.PI);
+    this.shinL = new Bone('shinL', this.thighL, 24, 24, 0, 0);
+    this.footL = new Bone('footL', this.shinL, 14, 24, 0, -Math.PI / 2);
+
+    this.bones = [
+      this.root, this.hip, this.torso, this.chest, this.neck, this.head,
+      this.scarf1, this.scarf2, this.scarf3,
+      this.armL, this.forearmL,
+      this.thighL, this.shinL, this.footL,
+      this.thighR, this.shinR, this.footR,
+      this.armR, this.forearmR, this.handR, this.sword
+    ];
+
+    this.scarfAngles = [0, 0, 0];
+  }
+
+  setAnimation(name, mixDuration = 0.15) {
+    if (this.currentAnim === name) return;
+    this.prevAnim = this.currentAnim;
+    this.currentAnim = name;
+    this.mixDuration = mixDuration;
+    this.mixTime = 0;
+  }
+
+  // 특정 애니메이션 상태의 로컬 포즈 계산기
+  evaluatePose(animName, t) {
+    const pose = {};
+    const set = (boneName, props) => { pose[boneName] = props; };
+
+    if (animName === 'idle') {
+      const breath = Math.sin(t * 3.2);
+      const breathSlow = Math.sin(t * 1.6);
+      set('hip', { y: -48 + breath * 1.8 });
+      set('torso', { rotation: 0.04 + breath * 0.03 });
+      set('chest', { rotation: 0.03 + breath * 0.04 });
+      set('head', { rotation: -0.06 - breath * 0.05 });
+      set('armR', { rotation: Math.PI * 0.72 + breath * 0.06 });
+      set('forearmR', { rotation: -0.55 + breathSlow * 0.08 });
+      set('sword', { rotation: -1.1 + breath * 0.04 });
+      set('armL', { rotation: Math.PI * 0.88 - breath * 0.05 });
+      set('forearmL', { rotation: -0.45 + breath * 0.06 });
+      set('thighR', { rotation: Math.PI - 0.18 });
+      set('shinR', { rotation: 0.32 });
+      set('footR', { rotation: -Math.PI / 2 - 0.14 });
+      set('thighL', { rotation: Math.PI + 0.16 });
+      set('shinL', { rotation: 0.28 });
+      set('footL', { rotation: -Math.PI / 2 - 0.44 });
+    }
+    else if (animName === 'run') {
+      const cycle = t * 13;
+      const s = Math.sin(cycle);
+      const c = Math.cos(cycle);
+      const bob = Math.abs(c) * 5;
+
+      set('hip', { y: -47 + bob, rotation: -Math.PI / 2 + 0.22 });
+      set('torso', { rotation: 0.14 + s * 0.05 });
+      set('chest', { rotation: 0.12 - s * 0.06 });
+      set('head', { rotation: -0.35 - bob * 0.015 });
+
+      // 역동적인 팔 흔들기 (검을 뒤로 젖히며 질주)
+      set('armR', { rotation: Math.PI * 0.55 - s * 0.25 });
+      set('forearmR', { rotation: -0.7 + c * 0.15 });
+      set('sword', { rotation: -1.35 + s * 0.1 });
+
+      set('armL', { rotation: Math.PI * 0.85 + s * 0.55 });
+      set('forearmL', { rotation: -0.8 - Math.max(0, s) * 0.4 });
+
+      // 다리 스트라이드
+      const rThigh = Math.PI + s * 0.78;
+      const rShin = Math.max(0.1, -c * 0.95 + 0.45);
+      set('thighR', { rotation: rThigh });
+      set('shinR', { rotation: rShin });
+      set('footR', { rotation: -Math.PI / 2 - (rThigh - Math.PI) - rShin * 0.6 });
+
+      const lThigh = Math.PI - s * 0.78;
+      const lShin = Math.max(0.1, c * 0.95 + 0.45);
+      set('thighL', { rotation: lThigh });
+      set('shinL', { rotation: lShin });
+      set('footL', { rotation: -Math.PI / 2 - (lThigh - Math.PI) - lShin * 0.6 });
+    }
+    else if (animName === 'jump') {
+      set('hip', { y: -50, rotation: -Math.PI / 2 + 0.12 });
+      set('torso', { rotation: 0.1 });
+      set('chest', { rotation: 0.12 });
+      set('head', { rotation: -0.22 });
+      set('armR', { rotation: Math.PI * 0.45 });
+      set('forearmR', { rotation: -0.8 });
+      set('sword', { rotation: -1.2 });
+      set('armL', { rotation: Math.PI * 1.15 });
+      set('forearmL', { rotation: -0.5 });
+
+      // 점프 시 무릎을 접어 올리는 역동적 포즈
+      set('thighR', { rotation: Math.PI - 0.65 });
+      set('shinR', { rotation: 1.25 });
+      set('footR', { rotation: -Math.PI / 2 - 0.2 });
+
+      set('thighL', { rotation: Math.PI + 0.25 });
+      set('shinL', { rotation: 0.75 });
+      set('footL', { rotation: -Math.PI / 2 - 0.5 });
+    }
+    else if (animName === 'fall') {
+      set('hip', { y: -48, rotation: -Math.PI / 2 - 0.08 });
+      set('torso', { rotation: -0.06 });
+      set('chest', { rotation: -0.05 });
+      set('head', { rotation: 0.18 });
+      set('armR', { rotation: Math.PI * 0.35 });
+      set('forearmR', { rotation: -0.4 });
+      set('sword', { rotation: -0.9 });
+      set('armL', { rotation: Math.PI * 1.3 });
+      set('forearmL', { rotation: -0.3 });
+
+      set('thighR', { rotation: Math.PI - 0.3 });
+      set('shinR', { rotation: 0.5 });
+      set('footR', { rotation: -Math.PI / 2 });
+
+      set('thighL', { rotation: Math.PI + 0.45 });
+      set('shinL', { rotation: 0.85 });
+      set('footL', { rotation: -Math.PI / 2 - 0.4 });
+    }
+    else if (animName === 'dash') {
+      set('hip', { y: -42, rotation: -Math.PI / 2 + 0.55 });
+      set('torso', { rotation: 0.25 });
+      set('chest', { rotation: 0.2 });
+      set('head', { rotation: -0.65 });
+      set('armR', { rotation: Math.PI * 0.35 });
+      set('forearmR', { rotation: -0.2 });
+      set('sword', { rotation: -1.55 });
+      set('armL', { rotation: Math.PI * 0.45 });
+      set('forearmL', { rotation: -0.2 });
+
+      set('thighR', { rotation: Math.PI - 0.5 });
+      set('shinR', { rotation: 0.8 });
+      set('thighL', { rotation: Math.PI + 0.6 });
+      set('shinL', { rotation: 0.3 });
+    }
+    else if (animName === 'attack1') {
+      // 대각선 내려베기 (1타)
+      const p = Math.min(1, this.attackTimer / this.attackDuration);
+      const swing = p < 0.25 ? lerp(-1.2, -1.6, p / 0.25) : lerp(-1.6, 1.4, Math.pow((p - 0.25) / 0.75, 0.45));
+      set('hip', { y: -45, rotation: -Math.PI / 2 + 0.25 });
+      set('torso', { rotation: swing * 0.28 });
+      set('chest', { rotation: swing * 0.32 });
+      set('head', { rotation: -0.25 - swing * 0.2 });
+      set('armR', { rotation: Math.PI * 0.5 + swing * 0.95 });
+      set('forearmR', { rotation: -0.25 + Math.max(0, swing) * 0.2 });
+      set('handR', { rotation: swing * 0.35 });
+      set('sword', { rotation: -0.3 + swing * 0.25 });
+      set('armL', { rotation: Math.PI * 1.1 - swing * 0.3 });
+      set('thighR', { rotation: Math.PI - 0.45 });
+      set('shinR', { rotation: 0.65 });
+      set('thighL', { rotation: Math.PI + 0.4 });
+      set('shinL', { rotation: 0.35 });
+    }
+    else if (animName === 'attack2') {
+      // 올려베기 (2타)
+      const p = Math.min(1, this.attackTimer / this.attackDuration);
+      const swing = p < 0.2 ? lerp(1.3, 1.6, p / 0.2) : lerp(1.6, -1.5, Math.pow((p - 0.2) / 0.8, 0.4));
+      set('hip', { y: -46, rotation: -Math.PI / 2 + 0.15 });
+      set('torso', { rotation: swing * 0.25 });
+      set('chest', { rotation: swing * 0.3 });
+      set('head', { rotation: -0.15 - swing * 0.25 });
+      set('armR', { rotation: Math.PI * 0.55 + swing * 1.05 });
+      set('forearmR', { rotation: -0.35 });
+      set('handR', { rotation: swing * 0.4 });
+      set('sword', { rotation: -0.2 + swing * 0.2 });
+      set('armL', { rotation: Math.PI * 0.7 + swing * 0.4 });
+      set('thighR', { rotation: Math.PI - 0.55 });
+      set('shinR', { rotation: 0.7 });
+      set('thighL', { rotation: Math.PI + 0.45 });
+      set('shinL', { rotation: 0.4 });
+    }
+    else if (animName === 'attack3') {
+      // 공중 회전 강타 (3타 피니시)
+      const p = Math.min(1, this.attackTimer / this.attackDuration);
+      const spin = p * Math.PI * 2;
+      set('hip', { y: -56 - Math.sin(p * Math.PI) * 18, rotation: -Math.PI / 2 + spin });
+      set('torso', { rotation: 0.2 });
+      set('chest', { rotation: 0.25 });
+      set('armR', { rotation: Math.PI * 0.45 });
+      set('forearmR', { rotation: -0.15 });
+      set('sword', { rotation: -0.1 });
+      set('thighR', { rotation: Math.PI - 0.6 });
+      set('shinR', { rotation: 1.1 });
+      set('thighL', { rotation: Math.PI - 0.3 });
+      set('shinL', { rotation: 0.9 });
+    }
+
+    return pose;
+  }
+
+  triggerAttack() {
+    if (this.dashTimer > 0) return;
+    if (this.attackTimer > 0 && this.attackTimer < this.attackDuration * 0.55) return;
+
+    this.attackCombo = (this.attackCombo % 3) + 1;
+    this.attackTimer = 0.001;
+    this.attackDuration = this.attackCombo === 3 ? 0.42 : 0.28;
+    this.setAnimation('attack' + this.attackCombo, 0.06);
+
+    // 공격 시 전진 추진력
+    this.vel.x = this.facing * (this.attackCombo === 3 ? 340 : 210);
+    if (this.attackCombo === 3 && this.grounded) {
+      this.vel.y = -260;
+      this.grounded = false;
+    }
+  }
+
+  triggerDash() {
+    if (this.dashCooldown > 0 || this.dashTimer > 0) return;
+    this.dashTimer = 0.18;
+    this.dashCooldown = 0.55;
+    this.attackCombo = 0;
+    this.attackTimer = 0;
+    this.vel.x = this.facing * 760;
+    this.vel.y = 0;
+    this.squashX = 1.32;
+    this.squashY = 0.74;
+    this.setAnimation('dash', 0.05);
+  }
+
+  update(dt, input, platforms, mouseWorld, options) {
+    this.animTime += dt;
+    if (this.dashCooldown > 0) this.dashCooldown -= dt;
+
+    // 스쿼시 & 스트레치 복원
+    this.squashX = lerp(this.squashX, 1, Math.min(1, dt * 14));
+    this.squashY = lerp(this.squashY, 1, Math.min(1, dt * 14));
+
+    // 공격 타이머 갱신
+    if (this.attackTimer > 0) {
+      this.attackTimer += dt;
+      if (this.attackTimer >= this.attackDuration) {
+        this.attackTimer = 0;
+        this.attackCombo = 0;
+      }
+    }
+
+    // 이동 및 물리
+    if (this.dashTimer > 0) {
+      this.dashTimer -= dt;
+      if (Math.random() < 0.75) {
+        this.spawnAfterimage();
+      }
+    } else {
+      const moveSpeed = 320;
+      if (this.attackTimer === 0) {
+        if (input.left) {
+          this.vel.x = lerp(this.vel.x, -moveSpeed, Math.min(1, dt * 18));
+          this.facing = -1;
+        } else if (input.right) {
+          this.vel.x = lerp(this.vel.x, moveSpeed, Math.min(1, dt * 18));
+          this.facing = 1;
+        } else {
+          this.vel.x = lerp(this.vel.x, 0, Math.min(1, dt * 16));
+        }
+      } else {
+        this.vel.x = lerp(this.vel.x, 0, Math.min(1, dt * 10));
+      }
+
+      // 중력
+      this.vel.y += 1450 * dt;
+    }
+
+    // 점프 입력
+    if (input.jumpPressed) {
+      input.jumpPressed = false;
+      if (this.grounded || this.jumpsLeft > 0) {
+        this.vel.y = -560;
+        this.grounded = false;
+        this.jumpsLeft--;
+        this.squashX = 0.76;
+        this.squashY = 1.28;
+        this.setAnimation('jump', 0.08);
+      }
+    }
+
+    // 위치 적분 및 플랫폼 충돌
+    const prevY = this.pos.y;
+    this.pos.x += this.vel.x * dt;
+    this.pos.y += this.vel.y * dt;
+
+    // 화면 좌우 경계
+    this.pos.x = Math.max(40, Math.min(984, this.pos.x));
+
+    const wasGrounded = this.grounded;
+    this.grounded = false;
+
+    for (const plat of platforms) {
+      if (this.vel.y >= 0 &&
+          this.pos.x >= plat.x - 14 && this.pos.x <= plat.x + plat.w + 14 &&
+          prevY <= plat.y + 8 && this.pos.y >= plat.y) {
+        this.pos.y = plat.y;
+        this.vel.y = 0;
+        this.grounded = true;
+        this.jumpsLeft = 2;
+        if (!wasGrounded) {
+          // 착지 스쿼시 효과
+          this.squashX = 1.26;
+          this.squashY = 0.78;
+        }
+        break;
+      }
+    }
+
+    // 상태 머신 전환
+    if (this.dashTimer > 0) {
+      this.setAnimation('dash', 0.05);
+    } else if (this.attackTimer > 0) {
+      this.setAnimation('attack' + this.attackCombo, 0.06);
+    } else if (!this.grounded) {
+      if (this.vel.y < -40) this.setAnimation('jump', 0.1);
+      else this.setAnimation('fall', 0.14);
+    } else if (Math.abs(this.vel.x) > 35) {
+      this.setAnimation('run', 0.12);
+    } else {
+      this.setAnimation('idle', 0.16);
+    }
+
+    // 1. 스켈레톤 초기화 및 애니메이션 Cross-fade 믹싱
+    for (const b of this.bones) b.setToSetupPose();
+
+    this.mixTime = Math.min(this.mixDuration, this.mixTime + dt);
+    const mixAlpha = this.mixDuration > 0 ? (this.mixTime / this.mixDuration) : 1;
+
+    const prevPose = this.evaluatePose(this.prevAnim, this.animTime);
+    const currPose = this.evaluatePose(this.currentAnim, this.animTime);
+
+    for (const b of this.bones) {
+      const p1 = prevPose[b.name];
+      const p2 = currPose[b.name];
+      if (p1 || p2) {
+        const x1 = p1 && p1.x !== undefined ? p1.x : b.setupX;
+        const x2 = p2 && p2.x !== undefined ? p2.x : b.setupX;
+        const y1 = p1 && p1.y !== undefined ? p1.y : b.setupY;
+        const y2 = p2 && p2.y !== undefined ? p2.y : b.setupY;
+        const r1 = p1 && p1.rotation !== undefined ? p1.rotation : b.setupRotation;
+        const r2 = p2 && p2.rotation !== undefined ? p2.rotation : b.setupRotation;
+
+        b.x = lerp(x1, x2, mixAlpha);
+        b.y = lerp(y1, y2, mixAlpha);
+        b.rotation = lerpAngle(r1, r2, mixAlpha);
+      }
+    }
+
+    // 루트 트랜스폼 적용 (위치 + 스쿼시 & 스트레치)
+    this.root.x = this.pos.x;
+    this.root.y = this.pos.y;
+    this.root.scaleX = this.squashX;
+    this.root.scaleY = this.squashY;
+    this.root.updateWorldTransform(this.facing === -1);
+
+    // 2. 마우스 시선 / 상체 Aim 트래킹 (Spine Aim Constraint)
+    if (options.aimTracking && this.attackTimer === 0 && this.dashTimer <= 0) {
+      const dx = (mouseWorld.x - this.chest.worldX) * this.facing;
+      const dy = mouseWorld.y - this.chest.worldY;
+      let aimAngle = Math.atan2(dy, Math.abs(dx));
+      aimAngle = Math.max(-0.55, Math.min(0.55, aimAngle));
+      this.chest.rotation += aimAngle * 0.45;
+      this.head.rotation += aimAngle * 0.55;
+      this.root.updateWorldTransform(this.facing === -1);
+    }
+
+    // 3. 지면 IK (Inverse Kinematics) 보정 - 경사면 및 단차에 발 밀착
+    if (options.enableIK && this.grounded && Math.abs(this.vel.x) < 40 && this.attackTimer === 0) {
+      const rFootTargetX = this.pos.x + this.facing * 14;
+      const lFootTargetX = this.pos.x - this.facing * 12;
+      const rGroundY = getGroundHeightAt(rFootTargetX, this.pos.y, platforms);
+      const lGroundY = getGroundHeightAt(lFootTargetX, this.pos.y, platforms);
+
+      solveTwoBoneIK(this.thighR, this.shinR, rFootTargetX, rGroundY - 6, this.facing);
+      this.footR.rotation = -this.thighR.worldRotation - this.shinR.worldRotation;
+
+      solveTwoBoneIK(this.thighL, this.shinL, lFootTargetX, lGroundY - 6, this.facing);
+      this.footL.rotation = -this.thighL.worldRotation - this.shinL.worldRotation;
+      this.root.updateWorldTransform(this.facing === -1);
+    }
+
+    // 4. 스카프 / 망토 Secondary Physics (관성 + 바람 파동)
+    const windWave = Math.sin(this.animTime * 7) * 0.14;
+    const speedDrag = Math.min(0.85, Math.abs(this.vel.x) / 450);
+    const fallLift = Math.max(-0.5, Math.min(0.7, this.vel.y / 700));
+
+    const targetS1 = Math.PI * 0.85 - speedDrag * 0.55 - fallLift * 0.4 + windWave;
+    const targetS2 = 0.08 + Math.sin(this.animTime * 8 - 1.0) * 0.22 - fallLift * 0.2;
+    const targetS3 = 0.1 + Math.sin(this.animTime * 8 - 2.0) * 0.28;
+
+    this.scarf1.rotation = lerpAngle(this.scarf1.rotation, targetS1, Math.min(1, dt * 12));
+    this.scarf2.rotation = lerpAngle(this.scarf2.rotation, targetS2, Math.min(1, dt * 10));
+    this.scarf3.rotation = lerpAngle(this.scarf3.rotation, targetS3, Math.min(1, dt * 8));
+    this.root.updateWorldTransform(this.facing === -1);
+
+    // 5. 검격 궤적(Slash Trail) 샘플링
+    const hilt = { x: this.sword.worldX, y: this.sword.worldY };
+    const tip = this.sword.getTipWorldPosition();
+    if (this.attackTimer > 0 || this.dashTimer > 0) {
+      this.slashTrail.push({ hilt, tip, life: 1.0, combo: this.attackCombo });
+    }
+    for (let i = this.slashTrail.length - 1; i >= 0; i--) {
+      this.slashTrail[i].life -= dt * 5.8;
+      if (this.slashTrail[i].life <= 0) this.slashTrail.splice(i, 1);
+    }
+
+    // 잔상 업데이트
+    for (let i = this.afterimages.length - 1; i >= 0; i--) {
+      this.afterimages[i].life -= dt * 4.5;
+      if (this.afterimages[i].life <= 0) this.afterimages.splice(i, 1);
+    }
+
+    return {
+      state: this.currentAnim.toUpperCase(),
+      mix: mixAlpha.toFixed(2)
+    };
+  }
+
+  spawnAfterimage() {
+    const snapshot = this.bones.map(b => ({
+      name: b.name,
+      wx: b.worldX,
+      wy: b.worldY,
+      wrot: b.worldRotation,
+      wsx: b.worldScaleX,
+      wsy: b.worldScaleY,
+      len: b.length
+    }));
+    this.afterimages.push({ bones: snapshot, life: 0.65 });
+  }
+
+  // 스켈레톤 부착형 메쉬/파츠 렌더링
+  render(ctx, showBones) {
+    // 1. 대시 잔상 렌더링
+    for (const img of this.afterimages) {
+      ctx.save();
+      ctx.globalAlpha = img.life * 0.45;
+      for (const b of img.bones) {
+        if (b.len <= 0) continue;
+        ctx.save();
+        ctx.translate(b.wx, b.wy);
+        ctx.rotate(b.wrot);
+        ctx.scale(b.wsx, b.wsy);
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.roundRect(0, -4, b.len, 8, 4);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // 2. 검격 슬래시 리본 트레일 렌더링
+    if (this.slashTrail.length > 1) {
+      for (let i = 0; i < this.slashTrail.length - 1; i++) {
+        const curr = this.slashTrail[i];
+        const next = this.slashTrail[i + 1];
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, curr.life * 0.75);
+        const grad = ctx.createLinearGradient(curr.hilt.x, curr.hilt.y, curr.tip.x, curr.tip.y);
+        if (curr.combo === 3) {
+          grad.addColorStop(0, 'rgba(244, 63, 94, 0)');
+          grad.addColorStop(1, '#fb7185');
+        } else {
+          grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+          grad.addColorStop(1, '#7dd3fc');
+        }
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(curr.hilt.x, curr.hilt.y);
+        ctx.lineTo(curr.tip.x, curr.tip.y);
+        ctx.lineTo(next.tip.x, next.tip.y);
+        ctx.lineTo(next.hilt.x, next.hilt.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 3. 캐릭터 스킨(파츠) 그리기 헬퍼
+    const drawAttachment = (bone, drawFn) => {
+      ctx.save();
+      ctx.translate(bone.worldX, bone.worldY);
+      ctx.rotate(bone.worldRotation);
+      ctx.scale(bone.worldScaleX, bone.worldScaleY);
+      drawFn(ctx, bone.length);
+      ctx.restore();
+    };
+
+    // 스카프 (뒤쪽 레이어)
+    [this.scarf1, this.scarf2, this.scarf3].forEach((b, idx) => {
+      drawAttachment(b, (c, len) => {
+        c.fillStyle = idx === 2 ? '#e11d48' : '#be123c';
+        c.beginPath();
+        c.roundRect(-2, -6 + idx, len + 4, 12 - idx * 2, 5);
+        c.fill();
+      });
+    });
+
+    // 뒤쪽 팔 (Left Arm)
+    drawAttachment(this.armL, (c, len) => {
+      c.fillStyle = '#334155';
+      c.beginPath(); c.roundRect(-3, -5, len + 5, 10, 5); c.fill();
+    });
+    drawAttachment(this.forearmL, (c, len) => {
+      c.fillStyle = '#475569';
+      c.beginPath(); c.roundRect(-2, -4, len + 4, 8, 4); c.fill();
+    });
+
+    // 뒤쪽 다리 (Left Leg)
+    drawAttachment(this.thighL, (c, len) => {
+      c.fillStyle = '#1e293b';
+      c.beginPath(); c.roundRect(-4, -6, len + 6, 12, 6); c.fill();
+    });
+    drawAttachment(this.shinL, (c, len) => {
+      c.fillStyle = '#334155';
+      c.beginPath(); c.roundRect(-3, -5, len + 4, 10, 5); c.fill();
+    });
+    drawAttachment(this.footL, (c, len) => {
+      c.fillStyle = '#0f172a';
+      c.beginPath(); c.roundRect(-3, -4, len + 5, 8, 3); c.fill();
+    });
+
+    // 몸통 & 갑옷 (Torso & Chest)
+    drawAttachment(this.hip, (c, len) => {
+      c.fillStyle = '#1e293b';
+      c.beginPath(); c.roundRect(-4, -9, len + 6, 18, 6); c.fill();
+    });
+    drawAttachment(this.torso, (c, len) => {
+      c.fillStyle = '#334155';
+      c.beginPath(); c.roundRect(-3, -10, len + 6, 20, 6); c.fill();
+    });
+    drawAttachment(this.chest, (c, len) => {
+      c.fillStyle = '#475569';
+      c.beginPath(); c.roundRect(-3, -12, len + 5, 24, 8); c.fill();
+      // 가슴 코어 엠블럼
+      c.fillStyle = '#38bdf8';
+      c.beginPath(); c.arc(len * 0.55, 4, 4, 0, Math.PI * 2); c.fill();
+    });
+
+    // 스카프 목둘레
+    drawAttachment(this.neck, (c, len) => {
+      c.fillStyle = '#e11d48';
+      c.beginPath(); c.roundRect(-4, -11, 12, 22, 6); c.fill();
+    });
+
+    // 머리 & 바이저 (Head)
+    drawAttachment(this.head, (c, len) => {
+      // 헬멧/두상
+      c.fillStyle = '#f8fafc';
+      c.beginPath();
+      c.arc(len * 0.5, 0, 14, 0, Math.PI * 2);
+      c.fill();
+      // 전술 바이저 (고글)
+      c.fillStyle = '#0284c7';
+      c.beginPath();
+      c.roundRect(len * 0.35, 3, 10, 11, 4);
+      c.fill();
+      // 바이저 하이라이트
+      c.fillStyle = '#bae6fd';
+      c.beginPath();
+      c.roundRect(len * 0.45, 5, 4, 7, 2);
+      c.fill();
+    });
+
+    // 앞쪽 다리 (Right Leg)
+    drawAttachment(this.thighR, (c, len) => {
+      c.fillStyle = '#334155';
+      c.beginPath(); c.roundRect(-4, -6, len + 6, 12, 6); c.fill();
+    });
+    drawAttachment(this.shinR, (c, len) => {
+      c.fillStyle = '#64748b';
+      c.beginPath(); c.roundRect(-3, -5, len + 4, 10, 5); c.fill();
+    });
+    drawAttachment(this.footR, (c, len) => {
+      c.fillStyle = '#1e293b';
+      c.beginPath(); c.roundRect(-3, -4, len + 5, 8, 3); c.fill();
+    });
+
+    // 무기: 에너지 블레이드 (Sword)
+    drawAttachment(this.sword, (c, len) => {
+      // 손잡이 (Hilt)
+      c.fillStyle = '#0f172a';
+      c.fillRect(-10, -3, 14, 6);
+      c.fillStyle = '#f59e0b';
+      c.fillRect(2, -7, 4, 14);
+      // 검신 (Blade)
+      const bladeGrad = c.createLinearGradient(6, 0, len, 0);
+      bladeGrad.addColorStop(0, '#e0f2fe');
+      bladeGrad.addColorStop(0.6, '#38bdf8');
+      bladeGrad.addColorStop(1, '#0284c7');
+      c.fillStyle = bladeGrad;
+      c.beginPath();
+      c.moveTo(6, -4.5);
+      c.lineTo(len - 10, -3.5);
+      c.lineTo(len, 0);
+      c.lineTo(len - 10, 3.5);
+      c.lineTo(6, 4.5);
+      c.closePath();
+      c.fill();
+    });
+
+    // 앞쪽 팔 (Right Arm)
+    drawAttachment(this.armR, (c, len) => {
+      c.fillStyle = '#64748b';
+      c.beginPath(); c.roundRect(-3, -5, len + 5, 10, 5); c.fill();
+    });
+    drawAttachment(this.forearmR, (c, len) => {
+      c.fillStyle = '#94a3b8';
+      c.beginPath(); c.roundRect(-2, -4.5, len + 4, 9, 4); c.fill();
+    });
+    drawAttachment(this.handR, (c, len) => {
+      c.fillStyle = '#f8fafc';
+      c.beginPath(); c.arc(4, 0, 5, 0, Math.PI * 2); c.fill();
+    });
+
+    // 4. Spine 스타일 디버그 본(Bone) & 조인트 오버레이
+    if (showBones) {
+      ctx.save();
+      for (const b of this.bones) {
+        if (b.length > 0) {
+          const tip = b.getTipWorldPosition();
+          const dx = tip.x - b.worldX;
+          const dy = tip.y - b.worldY;
+          const ang = Math.atan2(dy, dx);
+          const len = Math.hypot(dx, dy);
+
+          ctx.save();
+          ctx.translate(b.worldX, b.worldY);
+          ctx.rotate(ang);
+          // Spine 특유의 마름모꼴 뼈대 모양
+          ctx.fillStyle = 'rgba(126, 231, 135, 0.35)';
+          ctx.strokeStyle = '#7ee787';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(len * 0.22, -4);
+          ctx.lineTo(len, 0);
+          ctx.lineTo(len * 0.22, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        // 관절(Joint) 원형 노드
+        ctx.fillStyle = b === this.root ? '#ff7b72' : '#79c0ff';
+        ctx.beginPath();
+        ctx.arc(b.worldX, b.worldY, b === this.root ? 4.5 : 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+}
+
+/**
+ * ============================================================================
+ * 3. TRAINING DUMMY (피격 반응 물리 본 탑재 허수아비) & WORLD SETUP
+ * ============================================================================
+ */
+class TrainingDummy {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.angle = 0;
+    this.angVel = 0;
+    this.hitFlash = 0;
+  }
+
+  hit(dir, power) {
+    this.angVel += dir * power;
+    this.hitFlash = 1.0;
+  }
+
+  update(dt) {
+    // 스프링 복원력 (오뚜기 물리)
+    const springK = 140;
+    const damping = 8;
+    const acc = -springK * this.angle - damping * this.angVel;
+    this.angVel += acc * dt;
+    this.angle += this.angVel * dt;
+    if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt * 5);
+  }
+
+  render(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    // 받침대
+    ctx.fillStyle = '#475569';
+    ctx.beginPath();
+    ctx.roundRect(-18, -8, 36, 8, 4);
+    ctx.fill();
+
+    // 회전하는 본체
+    ctx.rotate(this.angle);
+    ctx.fillStyle = this.hitFlash > 0 ? '#fca5a5' : '#94a3b8';
+    ctx.beginPath();
+    ctx.roundRect(-6, -68, 12, 62, 4);
+    ctx.fill();
+
+    // 표적 몸통
+    ctx.fillStyle = this.hitFlash > 0 ? '#f43f5e' : '#334155';
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-16, -62, 32, 36, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // 표적 코어
+    ctx.fillStyle = this.hitFlash > 0 ? '#fff' : '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(0, -44, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const statusBadge = document.getElementById('status-badge');
+
+const platforms = [
+  { x: 0, y: 500, w: 1024, h: 76 },     // 메인 지면
+  { x: 140, y: 380, w: 220, h: 16 },    // 좌측 공중 발판
+  { x: 640, y: 350, w: 240, h: 16 },    // 우측 공중 발판
+  { x: 410, y: 250, w: 180, h: 16 }     // 중앙 상단 발판
+];
+
+function getGroundHeightAt(x, currentY, plats) {
+  let closestY = 500;
+  for (const p of plats) {
+    if (x >= p.x && x <= p.x + p.w && Math.abs(p.y - currentY) < 25) {
+      closestY = p.y;
+      break;
+    }
+  }
+  return closestY;
+}
+
+const player = new SpineCharacter(280, 500);
+const dummies = [
+  new TrainingDummy(540, 500),
+  new TrainingDummy(760, 350),
+  new TrainingDummy(230, 380)
+];
+const particles = [];
+
+const input = { left: false, right: false, jumpPressed: false };
+const mouseWorld = { x: 512, y: 288 };
+const options = {
+  showBones: true,
+  enableIK: true,
+  aimTracking: true,
+  slowMo: false
+};
+
+// UI 토글 버튼 바인딩
+const bindToggle = (id, key) => {
+  const btn = document.getElementById(id);
+  btn.addEventListener('click', () => {
+    options[key] = !options[key];
+    btn.classList.toggle('active', options[key]);
+  });
+};
+bindToggle('btn-bones', 'showBones');
+bindToggle('btn-ik', 'enableIK');
+bindToggle('btn-aim', 'aimTracking');
+bindToggle('btn-slow', 'slowMo');
+
+// 키보드 & 마우스 입력
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (k === 'a' || e.key === 'ArrowLeft') input.left = true;
+  if (k === 'd' || e.key === 'ArrowRight') input.right = true;
+  if (k === 'w' || e.key === 'ArrowUp' || e.code === 'Space') {
+    if (!e.repeat) input.jumpPressed = true;
+  }
+  if (k === 'j' || k === 'z') {
+    if (!e.repeat) player.triggerAttack();
+  }
+  if (k === 'k' || e.key === 'Shift') {
+    if (!e.repeat) player.triggerDash();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase();
+  if (k === 'a' || e.key === 'ArrowLeft') input.left = false;
+  if (k === 'd' || e.key === 'ArrowRight') input.right = false;
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  mouseWorld.x = e.clientX - rect.left;
+  mouseWorld.y = e.clientY - rect.top;
+});
+
+canvas.addEventListener('mousedown', (e) => {
+  if (e.button === 0) player.triggerAttack();
+});
+
+// 타격 파티클 생성
+function spawnHitSparks(x, y, color) {
+  for (let i = 0; i < 12; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 120 + Math.random() * 260;
+    particles.push({
+      x, y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 80,
+      life: 1.0,
+      color
+    });
+  }
+}
+
+let hitStopTimer = 0;
+let lastHitComboId = -1;
+let lastTime = performance.now();
+
+function loop(now) {
+  let rawDt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (options.slowMo) rawDt *= 0.3;
+
+  // 타격감 극대화를 위한 히트스톱(역경직)
+  if (hitStopTimer > 0) {
+    hitStopTimer -= rawDt;
+  } else {
+    const stateInfo = player.update(rawDt, input, platforms, mouseWorld, options);
+    statusBadge.textContent = `STATE: ${stateInfo.state} | MIX: ${stateInfo.mix}`;
+
+    // 무기 본(Sword) 끝점 좌표를 이용한 정밀 타격 판정
+    if (player.attackTimer > 0) {
+      const tip = player.sword.getTipWorldPosition();
+      const mid = {
+        x: (player.sword.worldX + tip.x) * 0.5,
+        y: (player.sword.worldY + tip.y) * 0.5
+      };
+
+      for (const d of dummies) {
+        const distTip = Math.hypot(tip.x - d.x, tip.y - (d.y - 42));
+        const distMid = Math.hypot(mid.x - d.x, mid.y - (d.y - 42));
+        const hitTag = `${player.attackCombo}-${Math.floor(player.animTime * 2)}`;
+
+        if ((distTip < 36 || distMid < 36) && d.lastHitTag !== hitTag) {
+          d.lastHitTag = hitTag;
+          d.hit(player.facing, player.attackCombo === 3 ? 16 : 10);
+          spawnHitSparks(d.x, d.y - 44, player.attackCombo === 3 ? '#fb7185' : '#38bdf8');
+          hitStopTimer = 0.035; // 35ms 역경직
+        }
+      }
+    }
+
+    for (const d of dummies) d.update(rawDt);
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * rawDt;
+      p.y += p.vy * rawDt;
+      p.vy += 600 * rawDt;
+      p.life -= rawDt * 3.2;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  // 렌더링
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 배경 그리드 & 원경 실루엣
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+  ctx.lineWidth = 1;
+  for (let gx = 0; gx < canvas.width; gx += 64) {
+    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
+  }
+  for (let gy = 0; gy < canvas.height; gy += 64) {
+    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
+  }
+
+  // 플랫폼 렌더링
+  for (const p of platforms) {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(p.x, p.y, p.w, 3);
+  }
+
+  // 허수아비 렌더링
+  for (const d of dummies) d.render(ctx);
+
+  // Spine 스켈레톤 캐릭터 렌더링
+  player.render(ctx, options.showBones);
+
+  // 타격 스파크 파티클
+  for (const p of particles) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3.5 * p.life, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v9.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v9.0": {
+      "Console3DAction/1.0.0": {
+        "runtime": {
+          "Console3DAction.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "Console3DAction/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

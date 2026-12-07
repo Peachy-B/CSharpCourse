@@ -1,0 +1,301 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1320" width="1600" height="1320">
+  <defs>
+    <style>
+      .bg { fill: #0f172a; }
+      .title { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 28px; font-weight: bold; fill: #f8fafc; }
+      .subtitle { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 15px; fill: #94a3b8; }
+      .layer-box { fill: #1e293b; stroke: #334155; stroke-width: 2; rx: 12; }
+      .layer-title { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 16px; font-weight: bold; fill: #38bdf8; }
+      .class-box { fill: #0f172a; stroke: #475569; stroke-width: 2; rx: 8; }
+      .class-header-core { fill: #1d4ed8; }
+      .class-header-comp { fill: #047857; }
+      .class-header-game { fill: #b45309; }
+      .class-header-scene { fill: #6d28d9; }
+      .class-header-enum { fill: #be123c; }
+      .class-name { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 15px; font-weight: bold; fill: #ffffff; }
+      .stereotype { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 11px; font-style: italic; fill: #cbd5e1; }
+      .member { font-family: 'Consolas', 'Malgun Gothic', monospace; font-size: 12.5px; fill: #e2e8f0; }
+      .divider { stroke: #334155; stroke-width: 1.5; }
+      .rel-inherit { stroke: #38bdf8; stroke-width: 2; fill: none; }
+      .rel-comp { stroke: #34d399; stroke-width: 2; fill: none; }
+      .rel-assoc { stroke: #fbbf24; stroke-width: 2; fill: none; }
+      .rel-dep { stroke: #a78bfa; stroke-width: 2; stroke-dasharray: 6,4; fill: none; }
+      .rel-label { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 12px; fill: #cbd5e1; }
+      .legend-box { fill: #1e293b; stroke: #475569; stroke-width: 1.5; rx: 8; }
+    </style>
+
+    <marker id="arrow-inherit" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" orient="auto">
+      <path d="M 1 1 L 11 6 L 1 11 Z" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+    </marker>
+    <marker id="diamond-comp" viewBox="0 0 14 14" refX="1" refY="7" markerWidth="11" markerHeight="11" orient="auto">
+      <path d="M 1 7 L 7 2 L 13 7 L 7 12 Z" fill="#34d399"/>
+    </marker>
+    <marker id="arrow-assoc" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M 2 2 L 11 6 L 2 10" fill="none" stroke="#fbbf24" stroke-width="2"/>
+    </marker>
+    <marker id="arrow-dep" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M 2 2 L 11 6 L 2 10" fill="none" stroke="#a78bfa" stroke-width="2"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="1320" class="bg"/>
+  <text x="40" y="48" class="title">3D 콘솔 액션 게임 엔진 - 클래스 다이어그램</text>
+  <text x="40" y="74" class="subtitle">.NET 9.0 콘솔 엔진 아키텍처 (더블 버퍼링, 델타타임, 3단계 입력 처리, 스프라이트 연동 충돌, 상태 머신, 씬 루프)</text>
+
+  <rect x="980" y="22" width="580" height="56" class="legend-box"/>
+  <line x1="1000" y1="50" x2="1045" y2="50" class="rel-inherit" marker-end="url(#arrow-inherit)"/>
+  <text x="1055" y="54" class="rel-label">상속 (Inheritance)</text>
+  <line x1="1175" y1="50" x2="1220" y2="50" class="rel-comp" marker-start="url(#diamond-comp)"/>
+  <text x="1230" y="54" class="rel-label">합성 (Composition)</text>
+  <line x1="1355" y1="50" x2="1400" y2="50" class="rel-assoc" marker-end="url(#arrow-assoc)"/>
+  <text x="1410" y="54" class="rel-label">연관</text>
+  <line x1="1460" y1="50" x2="1505" y2="50" class="rel-dep" marker-end="url(#arrow-dep)"/>
+  <text x="1515" y="54" class="rel-label">의존</text>
+
+  <!-- LAYER 1 -->
+  <rect x="40" y="100" width="1520" height="255" class="layer-box"/>
+  <text x="60" y="128" class="layer-title">계층 1 : 코어 엔진 (시간, 입력, 더블 버퍼 렌더러, 3D 좌표계)</text>
+
+  <rect x="65" y="145" width="320" height="190" class="class-box"/>
+  <rect x="65" y="145" width="320" height="42" rx="8" class="class-header-core"/>
+  <text x="225" y="162" text-anchor="middle" class="stereotype">&lt;&lt;정적 클래스&gt;&gt;</text>
+  <text x="225" y="180" text-anchor="middle" class="class-name">Time (시간 관리)</text>
+  <line x1="65" y1="187" x2="385" y2="187" class="divider"/>
+  <text x="80" y="210" class="member">+ DeltaTime : float (프레임 경과시간)</text>
+  <text x="80" y="230" class="member">+ TotalTime : float (누적 실행시간)</text>
+  <text x="80" y="250" class="member">- _stopwatch : Stopwatch</text>
+  <line x1="65" y1="265" x2="385" y2="265" class="divider"/>
+  <text x="80" y="290" class="member">+ Update() : void</text>
+  <text x="80" y="310" class="member">+ Reset() : void</text>
+
+  <rect x="415" y="145" width="390" height="190" class="class-box"/>
+  <rect x="415" y="145" width="390" height="42" rx="8" class="class-header-core"/>
+  <text x="610" y="162" text-anchor="middle" class="stereotype">&lt;&lt;정적 클래스&gt;&gt;</text>
+  <text x="610" y="180" text-anchor="middle" class="class-name">InputManager (입력 관리자)</text>
+  <line x1="415" y1="187" x2="805" y2="187" class="divider"/>
+  <text x="430" y="208" class="member">- _currentKeys : Dictionary&lt;Key, bool&gt;</text>
+  <text x="430" y="226" class="member">- _prevKeys : Dictionary&lt;Key, bool&gt;</text>
+  <text x="430" y="244" class="member">- _doubleTapped : Dictionary&lt;Key, bool&gt;</text>
+  <line x1="415" y1="255" x2="805" y2="255" class="divider"/>
+  <text x="430" y="275" class="member">+ GetKeyDown(key) : bool (눌렀을 때)</text>
+  <text x="430" y="293" class="member">+ GetKey(key) : bool (누르고 있을 때)</text>
+  <text x="430" y="311" class="member">+ GetKeyUp(key) : bool (뗐을 때)</text>
+  <text x="430" y="328" class="member">+ GetDoubleTap(key) : bool (연속 두번)</text>
+
+  <rect x="835" y="145" width="420" height="190" class="class-box"/>
+  <rect x="835" y="145" width="420" height="42" rx="8" class="class-header-core"/>
+  <text x="1045" y="162" text-anchor="middle" class="stereotype">&lt;&lt;렌더링 엔진&gt;&gt;</text>
+  <text x="1045" y="180" text-anchor="middle" class="class-name">ConsoleRenderer (더블 버퍼 렌더러)</text>
+  <line x1="835" y1="187" x2="1255" y2="187" class="divider"/>
+  <text x="850" y="208" class="member">- _charBuffer : char[,]</text>
+  <text x="850" y="226" class="member">- _colorBuffer : string[,]</text>
+  <text x="850" y="244" class="member">- _frameBuilder : StringBuilder</text>
+  <line x1="835" y1="255" x2="1255" y2="255" class="divider"/>
+  <text x="850" y="275" class="member">+ Clear() : void (백버퍼 초기화)</text>
+  <text x="850" y="293" class="member">+ DrawText(x, y, text, color) : void</text>
+  <text x="850" y="311" class="member">+ DrawSprite(x, y, sprite[], color) : void</text>
+  <text x="850" y="328" class="member">+ Present() : void (ANSI 커서복귀 일괄출력)</text>
+
+  <rect x="1285" y="145" width="250" height="190" class="class-box"/>
+  <rect x="1285" y="145" width="250" height="42" rx="8" class="class-header-core"/>
+  <text x="1410" y="162" text-anchor="middle" class="stereotype">&lt;&lt;구조체&gt;&gt;</text>
+  <text x="1410" y="180" text-anchor="middle" class="class-name">Vector3 (3D 좌표)</text>
+  <line x1="1285" y1="187" x2="1535" y2="187" class="divider"/>
+  <text x="1300" y="210" class="member">+ X : float (좌우 위치)</text>
+  <text x="1300" y="230" class="member">+ Y : float (점프 높이)</text>
+  <text x="1300" y="250" class="member">+ Z : float (원근 깊이)</text>
+  <line x1="1285" y1="265" x2="1535" y2="265" class="divider"/>
+  <text x="1300" y="290" class="member">+ Distance(a, b) : float</text>
+  <text x="1300" y="310" class="member">+ operator +(a, b) : Vector3</text>
+
+  <!-- LAYER 2 -->
+  <rect x="40" y="375" width="1520" height="270" class="layer-box"/>
+  <text x="60" y="403" class="layer-title">계층 2 : 컴포넌트 기반 객체 및 스프라이트 충돌 시스템</text>
+
+  <rect x="65" y="420" width="360" height="205" class="class-box"/>
+  <rect x="65" y="420" width="360" height="42" rx="8" class="class-header-comp"/>
+  <text x="245" y="437" text-anchor="middle" class="stereotype">&lt;&lt;기본 엔티티&gt;&gt;</text>
+  <text x="245" y="455" text-anchor="middle" class="class-name">Entity (게임 오브젝트)</text>
+  <line x1="65" y1="462" x2="425" y2="462" class="divider"/>
+  <text x="80" y="484" class="member">+ Name : string</text>
+  <text x="80" y="502" class="member">+ Position : Vector3</text>
+  <text x="80" y="520" class="member">- _components : List&lt;Component&gt;</text>
+  <line x1="65" y1="532" x2="425" y2="532" class="divider"/>
+  <text x="80" y="554" class="member">+ AddComponent&lt;T&gt;(comp) : T</text>
+  <text x="80" y="572" class="member">+ GetComponent&lt;T&gt;() : T</text>
+  <text x="80" y="590" class="member">+ SetPosition(x, y, z) / Translate()</text>
+  <text x="80" y="608" class="member">+ Update() : void</text>
+
+  <rect x="505" y="420" width="270" height="175" class="class-box"/>
+  <rect x="505" y="420" width="270" height="42" rx="8" class="class-header-comp"/>
+  <text x="640" y="437" text-anchor="middle" class="stereotype">&lt;&lt;추상 클래스&gt;&gt;</text>
+  <text x="640" y="455" text-anchor="middle" class="class-name">Component (컴포넌트)</text>
+  <line x1="505" y1="462" x2="775" y2="462" class="divider"/>
+  <text x="520" y="486" class="member">+ Owner : Entity</text>
+  <text x="520" y="506" class="member">+ Enabled : bool</text>
+  <line x1="505" y1="522" x2="775" y2="522" class="divider"/>
+  <text x="520" y="546" class="member">+ Awake() : void</text>
+  <text x="520" y="568" class="member">+ Update() : void</text>
+
+  <rect x="845" y="420" width="330" height="205" class="class-box"/>
+  <rect x="845" y="420" width="330" height="42" rx="8" class="class-header-comp"/>
+  <text x="1010" y="437" text-anchor="middle" class="stereotype">&lt;&lt;컴포넌트&gt;&gt;</text>
+  <text x="1010" y="455" text-anchor="middle" class="class-name">SpriteAnimator (애니메이터)</text>
+  <line x1="845" y1="462" x2="1175" y2="462" class="divider"/>
+  <text x="860" y="484" class="member">- _clips : Dictionary&lt;string, string[][]&gt;</text>
+  <text x="860" y="502" class="member">+ CurrentClip : string</text>
+  <text x="860" y="520" class="member">+ FrameInterval : float</text>
+  <line x1="845" y1="532" x2="1175" y2="532" class="divider"/>
+  <text x="860" y="554" class="member">+ RegisterClip(name, frames[]) : void</text>
+  <text x="860" y="572" class="member">+ Play(name, forceReset) : void</text>
+  <text x="860" y="590" class="member">+ GetCurrentFrame() : string[]</text>
+  <text x="860" y="608" class="member">+ Update() : void</text>
+
+  <rect x="1210" y="420" width="325" height="205" class="class-box"/>
+  <rect x="1210" y="420" width="325" height="42" rx="8" class="class-header-comp"/>
+  <text x="1372" y="437" text-anchor="middle" class="stereotype">&lt;&lt;컴포넌트&gt;&gt;</text>
+  <text x="1372" y="455" text-anchor="middle" class="class-name">SpriteColliderComponent (충돌체)</text>
+  <line x1="1210" y1="462" x2="1535" y2="462" class="divider"/>
+  <text x="1225" y="484" class="member">+ Width : float (스프라이트 가로동기화)</text>
+  <text x="1225" y="502" class="member">+ Height : float (스프라이트 세로동기화)</text>
+  <text x="1225" y="520" class="member">+ Depth : float (3D Z축 판정 두께)</text>
+  <line x1="1210" y1="532" x2="1535" y2="532" class="divider"/>
+  <text x="1225" y="554" class="member">+ SyncSizeFromSprite(frame[]) : void</text>
+  <text x="1225" y="572" class="member">+ Intersects(other) : bool (3D AABB)</text>
+  <text x="1225" y="590" class="member">+ Update() : void</text>
+
+  <line x1="425" y1="490" x2="505" y2="490" class="rel-comp" marker-start="url(#diamond-comp)"/>
+  <text x="440" y="482" class="rel-label">1..* 보유</text>
+
+  <path d="M 845 480 L 775 480" class="rel-inherit" marker-end="url(#arrow-inherit)"/>
+  <path d="M 1210 550 L 795 550 L 795 510 L 775 510" class="rel-inherit" marker-end="url(#arrow-inherit)"/>
+  <line x1="1175" y1="585" x2="1210" y2="585" class="rel-dep" marker-end="url(#arrow-dep)"/>
+
+  <!-- LAYER 3 -->
+  <rect x="40" y="665" width="1520" height="330" class="layer-box"/>
+  <text x="60" y="693" class="layer-title">계층 3 : 3D 액션 전투 엔티티 및 애니메이션 상태 머신 (FSM)</text>
+
+  <rect x="65" y="710" width="340" height="265" class="class-box"/>
+  <rect x="65" y="710" width="340" height="42" rx="8" class="class-header-enum"/>
+  <text x="235" y="727" text-anchor="middle" class="stereotype">&lt;&lt;열거형 (18종 상태)&gt;&gt;</text>
+  <text x="235" y="745" text-anchor="middle" class="class-name">ActionState (액션 상태)</text>
+  <line x1="65" y1="752" x2="405" y2="752" class="divider"/>
+  <text x="80" y="774" class="member">Idle(대기), Walk(걷기), Run(달리기)</text>
+  <text x="80" y="794" class="member">KneeBendPrep(점프준비), Jump(점프)</text>
+  <text x="80" y="814" class="member">DashJump(대쉬점프), Fall(낙하)</text>
+  <text x="80" y="834" class="member">KneeBendLand(착지무릎굽히기)</text>
+  <text x="80" y="854" class="member">LightAttack(약공격), HeavyAttack(강공격)</text>
+  <text x="80" y="874" class="member">JumpLightAttack, JumpHeavyAttack</text>
+  <text x="80" y="894" class="member">Aim(Z조준), SpecialAttack(Z+XC필살기)</text>
+  <text x="80" y="914" class="member">Guard(XC막기), GuardSuccess(막기성공)</text>
+  <text x="80" y="934" class="member">CounterAttack(반격), Hit(피격)</text>
+
+  <rect x="445" y="710" width="590" height="265" class="class-box"/>
+  <rect x="445" y="710" width="590" height="42" rx="8" class="class-header-game"/>
+  <text x="740" y="727" text-anchor="middle" class="stereotype">&lt;&lt;플레이어 캐릭터&gt;&gt;</text>
+  <text x="740" y="745" text-anchor="middle" class="class-name">PlayerController (플레이어 컨트롤러)</text>
+  <line x1="445" y1="752" x2="1035" y2="752" class="divider"/>
+  <text x="460" y="774" class="member">+ CurrentState : ActionState</text>
+  <text x="460" y="792" class="member">+ Hp / MaxHp : float | + GuardGauge : float (막기 게이지)</text>
+  <text x="460" y="810" class="member">+ AttackPower : float | + AttackHitbox : SpriteColliderComponent</text>
+  <line x1="445" y1="822" x2="1035" y2="822" class="divider"/>
+  <text x="460" y="844" class="member">+ Update() : void (방향키/Z조준/X강/C약/V점프/XC막기 처리)</text>
+  <text x="460" y="862" class="member">- ChangeState(state, duration) : void</text>
+  <text x="460" y="880" class="member">- HandleGroundAndAirMovement() : void (더블탭 달리기/대쉬점프)</text>
+  <text x="460" y="898" class="member">- ApplyGravityAndLanding() : void (중력 및 착지 무릎굽히기)</text>
+  <text x="460" y="916" class="member">+ ReceiveDamage(dmg) : void (막기 게이지 판정 / 실패 시 피격)</text>
+  <text x="460" y="934" class="member">+ GetCurrentAttackDamage() : float (약/강/반격/필살기 배율)</text>
+
+  <rect x="1075" y="710" width="460" height="265" class="class-box"/>
+  <rect x="1075" y="710" width="460" height="42" rx="8" class="class-header-game"/>
+  <text x="1305" y="727" text-anchor="middle" class="stereotype">&lt;&lt;몬스터 엔티티&gt;&gt;</text>
+  <text x="1305" y="745" text-anchor="middle" class="class-name">EnemyEntity (적 몬스터)</text>
+  <line x1="1075" y1="752" x2="1535" y2="752" class="divider"/>
+  <text x="1090" y="774" class="member">+ Hp / MaxHp : float</text>
+  <text x="1090" y="792" class="member">+ MoveSpeed : float</text>
+  <text x="1090" y="810" class="member">+ AttackDamage : float</text>
+  <text x="1090" y="828" class="member">+ IsAttackActive : bool</text>
+  <line x1="1075" y1="842" x2="1535" y2="842" class="divider"/>
+  <text x="1090" y="864" class="member">+ UpdateAI(target : PlayerController) : void</text>
+  <text x="1090" y="884" class="member">+ TakeDamage(dmg : float) : void</text>
+
+  <line x1="405" y1="780" x2="445" y2="780" class="rel-assoc" marker-end="url(#arrow-assoc)"/>
+  <line x1="1035" y1="864" x2="1075" y2="864" class="rel-assoc" marker-end="url(#arrow-assoc)"/>
+  <text x="1042" y="854" class="rel-label">교전</text>
+
+  <path d="M 480 710 L 480 650 L 245 650 L 245 625" class="rel-inherit" marker-end="url(#arrow-inherit)"/>
+  <path d="M 1120 710 L 1120 650 L 245 650 L 245 625" class="rel-inherit" marker-end="url(#arrow-inherit)"/>
+
+  <!-- LAYER 4 -->
+  <rect x="40" y="1015" width="1520" height="275" class="layer-box"/>
+  <text x="60" y="1043" class="layer-title">계층 4 : 게임 루프 및 씬 전환 구조 (타이틀 → 게임 → 결과 → 상점 → 게임)</text>
+
+  <rect x="65" y="1065" width="190" height="190" class="class-box"/>
+  <rect x="65" y="1065" width="190" height="42" rx="8" class="class-header-scene"/>
+  <text x="160" y="1082" text-anchor="middle" class="stereotype">&lt;&lt;진입점&gt;&gt;</text>
+  <text x="160" y="1100" text-anchor="middle" class="class-name">Program</text>
+  <line x1="65" y1="1107" x2="255" y2="1107" class="divider"/>
+  <text x="80" y="1145" class="member">+ Main(args[]) : void</text>
+
+  <rect x="290" y="1065" width="330" height="190" class="class-box"/>
+  <rect x="290" y="1065" width="330" height="42" rx="8" class="class-header-scene"/>
+  <text x="455" y="1082" text-anchor="middle" class="stereotype">&lt;&lt;메인 루프&gt;&gt;</text>
+  <text x="455" y="1100" text-anchor="middle" class="class-name">GameManager (게임 매니저)</text>
+  <line x1="290" y1="1107" x2="620" y2="1107" class="divider"/>
+  <text x="305" y="1128" class="member">+ CurrentScene : GameScene</text>
+  <text x="305" y="1146" class="member">+ Player : PlayerController</text>
+  <text x="305" y="1164" class="member">+ Stage : int | + Gold : int</text>
+  <line x1="290" y1="1175" x2="620" y2="1175" class="divider"/>
+  <text x="305" y="1196" class="member">+ Run() : void (고정 프레임 루프)</text>
+  <text x="305" y="1214" class="member">+ ChangeScene(nextScene) : void</text>
+  <text x="305" y="1232" class="member">+ ResetNewGame() : void</text>
+
+  <rect x="665" y="1065" width="230" height="190" class="class-box"/>
+  <rect x="665" y="1065" width="230" height="42" rx="8" class="class-header-scene"/>
+  <text x="780" y="1082" text-anchor="middle" class="stereotype">&lt;&lt;추상 씬&gt;&gt;</text>
+  <text x="780" y="1100" text-anchor="middle" class="class-name">GameScene (씬 기본)</text>
+  <line x1="665" y1="1107" x2="895" y2="1107" class="divider"/>
+  <text x="680" y="1132" class="member"># Manager : GameManager</text>
+  <line x1="665" y1="1148" x2="895" y2="1148" class="divider"/>
+  <text x="680" y="1172" class="member">+ Enter() : void</text>
+  <text x="680" y="1192" class="member">+ Update() : void</text>
+  <text x="680" y="1212" class="member">+ Render(renderer) : void</text>
+
+  <rect x="945" y="1060" width="275" height="95" class="class-box"/>
+  <rect x="945" y="1060" width="275" height="32" rx="8" class="class-header-scene"/>
+  <text x="1082" y="1081" text-anchor="middle" class="class-name">TitleScene (타이틀 화면)</text>
+  <text x="960" y="1115" class="member">+ Update() : Enter 키 시작</text>
+  <text x="960" y="1135" class="member">+ Render() : 조작법 안내 출력</text>
+
+  <rect x="1255" y="1060" width="280" height="95" class="class-box"/>
+  <rect x="1255" y="1060" width="280" height="32" rx="8" class="class-header-scene"/>
+  <text x="1395" y="1081" text-anchor="middle" class="class-name">GameplayScene (전투 스테이지)</text>
+  <text x="1270" y="1115" class="member">+ Update() : 3D 전투 및 충돌 판정</text>
+  <text x="1270" y="1135" class="member">+ Render() : Z깊이 정렬 후 렌더링</text>
+
+  <rect x="945" y="1175" width="275" height="95" class="class-box"/>
+  <rect x="945" y="1175" width="275" height="32" rx="8" class="class-header-scene"/>
+  <text x="1082" y="1196" text-anchor="middle" class="class-name">ResultScene (결과 화면)</text>
+  <text x="960" y="1230" class="member">+ Update() : 승리→상점 / 패배→타이틀</text>
+  <text x="960" y="1250" class="member">+ Render() : 클리어/게임오버 UI</text>
+
+  <rect x="1255" y="1175" width="280" height="95" class="class-box"/>
+  <rect x="1255" y="1175" width="280" height="32" rx="8" class="class-header-scene"/>
+  <text x="1395" y="1196" text-anchor="middle" class="class-name">ShopScene (상점 화면)</text>
+  <text x="1270" y="1230" class="member">+ Update() : 골드 소비(회복/강화)</text>
+  <text x="1270" y="1250" class="member">+ Render() : 다음 스테이지 진입</text>
+
+  <line x1="255" y1="1150" x2="290" y2="1150" class="rel-dep" marker-end="url(#arrow-dep)"/>
+  <line x1="620" y1="1150" x2="665" y2="1150" class="rel-assoc" marker-end="url(#arrow-assoc)"/>
+
+  <path d="M 945 1105 L 895 1105" class="rel-inherit" marker-end="url(#arrow-inherit)"/>
+  <path d="M 945 1215 L 895 1215" class="rel-inherit" marker-end="url(#arrow-inherit)"/>
+  <path d="M 1255 1105 L 1235 1105 L 1235 1162 L 915 1162 L 915 1140 L 895 1140" class="rel-inherit" marker-end="url(#arrow-inherit)"/>
+  <path d="M 1255 1215 L 1235 1215 L 1235 1168 L 915 1168 L 915 1185 L 895 1185" class="rel-inherit" marker-end="url(#arrow-inherit)"/>
+
+  <line x1="1220" y1="1095" x2="1255" y2="1095" class="rel-dep" marker-end="url(#arrow-dep)"/>
+  <line x1="1395" y1="1155" x2="1220" y2="1205" class="rel-dep" marker-end="url(#arrow-dep)"/>
+  <line x1="1220" y1="1235" x2="1255" y2="1235" class="rel-dep" marker-end="url(#arrow-dep)"/>
+  <line x1="1430" y1="1175" x2="1430" y2="1155" class="rel-dep" marker-end="url(#arrow-dep)"/>
+</svg>

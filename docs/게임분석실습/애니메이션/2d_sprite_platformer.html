@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>2D Sprite Platformer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background-color: #11131a;
+    color: #fff;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+    user-select: none;
+  }
+  #game-wrapper {
+    position: relative;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+    border: 3px solid #2b3042;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    background: #1a1e2e;
+    image-rendering: pixelated;
+  }
+  #ui-overlay {
+    position: absolute;
+    top: 16px;
+    left: 20px;
+    right: 20px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+    font-size: 16px;
+    font-weight: bold;
+    text-shadow: 2px 2px 0 #000;
+  }
+  .badge {
+    background: rgba(17, 19, 26, 0.75);
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+  }
+  #controls-hint {
+    margin-top: 14px;
+    font-size: 14px;
+    color: #9aa4bf;
+    display: flex;
+    gap: 18px;
+  }
+  kbd {
+    background: #252a3a;
+    border: 1px solid #3d455e;
+    border-radius: 4px;
+    padding: 2px 6px;
+    color: #fff;
+    font-family: monospace;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <div id="ui-overlay">
+    <div class="badge" id="state-display">STATE: IDLE</div>
+    <div class="badge" id="score-display">GEMS: 0</div>
+  </div>
+  <canvas id="gameCanvas" width="960" height="540"></canvas>
+</div>
+
+<div id="controls-hint">
+  <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> 이동</span>
+  <span><kbd>Space</kbd> / <kbd>W</kbd> 점프 & 더블점프</span>
+  <span><kbd>Shift</kbd> / <kbd>K</kbd> 대시</span>
+  <span><kbd>J</kbd> / <kbd>Z</kbd> 콤보 공격</span>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const stateDisplay = document.getElementById('state-display');
+const scoreDisplay = document.getElementById('score-display');
+
+// ==========================================
+// 1. PROCEDURAL PIXEL-ART SPRITE SHEET GENERATOR
+// ==========================================
+// Generates an offscreen sprite sheet with distinct animation states and frames
+const FRAME_W = 64;
+const FRAME_H = 64;
+
+const ANIMATIONS = {
+  idle:   { row: 0, frames: 6, speed: 0.14, loop: true },
+  run:    { row: 1, frames: 8, speed: 0.24, loop: true },
+  jump:   { row: 2, frames: 3, speed: 0.18, loop: false },
+  fall:   { row: 3, frames: 3, speed: 0.18, loop: true },
+  dash:   { row: 4, frames: 4, speed: 0.30, loop: false },
+  attack: { row: 5, frames: 6, speed: 0.35, loop: false },
+  land:   { row: 6, frames: 3, speed: 0.25, loop: false }
+};
+
+const spriteSheet = document.createElement('canvas');
+spriteSheet.width = FRAME_W * 8;
+spriteSheet.height = FRAME_H * 7;
+const sCtx = spriteSheet.getContext('2d');
+
+function drawPixel(c, x, y, w, h, color) {
+  c.fillStyle = color;
+  c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+}
+
+function generateCharacterSprites() {
+  // Colors
+  const cSkin = '#ffccaa';
+  const cHair = '#3a2e3f';
+  const cScarf = '#ff3b5c';
+  const cScarfDark = '#b81d38';
+  const cTunic = '#386fa4';
+  const cTunicLight = '#59a5d8';
+  const cPants = '#222831';
+  const cBoots = '#8d5524';
+  const cSword = '#e0fbfc';
+  const cSlash = 'rgba(130, 240, 255, 0.85)';
+
+  for (const [name, anim] of Object.entries(ANIMATIONS)) {
+    for (let f = 0; f < anim.frames; f++) {
+      const ox = f * FRAME_W;
+      const oy = anim.row * FRAME_H;
+      const t = f / anim.frames;
+
+      sCtx.save();
+      sCtx.translate(ox + FRAME_W / 2, oy + FRAME_H - 8);
+
+      // Default posture parameters
+      let bobY = 0;
+      let lean = 0;
+      let stretchX = 1;
+      let stretchY = 1;
+      let leftLeg = 0, rightLeg = 0;
+      let leftArm = 0, rightArm = 0;
+      let scarfWave = Math.sin(t * Math.PI * 2) * 3;
+      let swordAngle = -0.6;
+      let showSlash = false;
+
+      if (name === 'idle') {
+        bobY = Math.sin(t * Math.PI * 2) * 1.5;
+        scarfWave = Math.sin(t * Math.PI * 2) * 2.5;
+      } else if (name === 'run') {
+        const cycle = t * Math.PI * 2;
+        bobY = -Math.abs(Math.sin(cycle)) * 3.5;
+        lean = 0.18;
+        leftLeg = Math.sin(cycle) * 8;
+        rightLeg = -Math.sin(cycle) * 8;
+        leftArm = -Math.sin(cycle) * 6;
+        rightArm = Math.sin(cycle) * 6;
+        scarfWave = Math.cos(cycle * 2) * 4 - 4;
+      } else if (name === 'jump') {
+        stretchX = 0.85 + f * 0.05;
+        stretchY = 1.18 - f * 0.06;
+        leftLeg = -4;
+        rightLeg = 3;
+        leftArm = -7;
+        rightArm = -5;
+        scarfWave = 6;
+      } else if (name === 'fall') {
+        stretchX = 0.92;
+        stretchY = 1.08;
+        leftLeg = 3 + Math.sin(t * Math.PI * 2) * 2;
+        rightLeg = -2;
+        leftArm = -9;
+        rightArm = -8;
+        scarfWave = -7 - f * 2;
+      } else if (name === 'dash') {
+        lean = 0.45;
+        stretchX = 1.25;
+        stretchY = 0.8;
+        leftLeg = -9;
+        rightLeg = 7;
+        scarfWave = -10;
+      } else if (name === 'land') {
+        const squash = Math.sin((f + 1) / anim.frames * Math.PI);
+        stretchX = 1 + squash * 0.25;
+        stretchY = 1 - squash * 0.22;
+        bobY = squash * 2;
+      } else if (name === 'attack') {
+        lean = f < 2 ? -0.15 : 0.35;
+        leftLeg = f >= 2 ? 6 : -2;
+        rightLeg = f >= 2 ? -6 : 2;
+        if (f === 0) swordAngle = -2.2;
+        if (f === 1) swordAngle = -2.5;
+        if (f === 2) { swordAngle = 0.4; showSlash = true; }
+        if (f === 3) { swordAngle = 1.1; showSlash = true; }
+        if (f >= 4) { swordAngle = 1.3; }
+      }
+
+      sCtx.scale(stretchX, stretchY);
+      sCtx.rotate(lean);
+
+      // Flowing Scarf (Behind)
+      drawPixel(sCtx, -14, -26 + bobY + scarfWave * 0.4, 10, 5, cScarfDark);
+      drawPixel(sCtx, -22, -25 + bobY + scarfWave, 10, 4, cScarf);
+
+      // Back Arm
+      drawPixel(sCtx, -4 + leftArm * 0.5, -24 + bobY, 5, 11, cTunic);
+
+      // Back Leg
+      drawPixel(sCtx, -5 + leftLeg, -12, 5, 10, cPants);
+      drawPixel(sCtx, -5 + leftLeg, -4, 6, 4, cBoots);
+
+      // Front Leg
+      drawPixel(sCtx, 1 + rightLeg, -12, 5, 10, cPants);
+      drawPixel(sCtx, 1 + rightLeg, -4, 6, 4, cBoots);
+
+      // Torso
+      drawPixel(sCtx, -7, -26 + bobY, 14, 15, cTunic);
+      drawPixel(sCtx, -4, -25 + bobY, 8, 12, cTunicLight);
+      // Belt
+      drawPixel(sCtx, -7, -14 + bobY, 14, 3, '#1b1b1b');
+      drawPixel(sCtx, 1, -14 + bobY, 4, 3, '#ffd166');
+
+      // Scarf Collar
+      drawPixel(sCtx, -8, -28 + bobY, 16, 4, cScarf);
+
+      // Head
+      drawPixel(sCtx, -7, -41 + bobY, 14, 13, cSkin);
+      // Hair
+      drawPixel(sCtx, -8, -44 + bobY, 16, 5, cHair);
+      drawPixel(sCtx, -9, -41 + bobY, 4, 9, cHair);
+      drawPixel(sCtx, 5, -42 + bobY, 4, 4, cHair);
+      // Eye
+      drawPixel(sCtx, 3, -36 + bobY, 2, 3, '#111');
+
+      // Front Arm & Sword
+      sCtx.save();
+      sCtx.translate(1 + rightArm * 0.4, -23 + bobY);
+      drawPixel(sCtx, -2, 0, 5, 10, cTunicLight);
+      sCtx.translate(0, 8);
+      sCtx.rotate(swordAngle);
+      // Hilt
+      drawPixel(sCtx, -2, -2, 6, 3, '#ffd166');
+      // Blade
+      drawPixel(sCtx, 3, -1, 18, 2, cSword);
+      sCtx.restore();
+
+      // Slash Arc VFX
+      if (showSlash) {
+        sCtx.save();
+        sCtx.strokeStyle = cSlash;
+        sCtx.lineWidth = f === 2 ? 5 : 3;
+        sCtx.beginPath();
+        sCtx.arc(6, -18 + bobY, 24, -1.1, 0.9);
+        sCtx.stroke();
+        sCtx.restore();
+      }
+
+      sCtx.restore();
+    }
+  }
+}
+generateCharacterSprites();
+
+// ==========================================
+// 2. GAME STATE, PHYSICS & PARTICLES
+// ==========================================
+const keys = {};
+window.addEventListener('keydown', e => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+    e.preventDefault();
+  }
+  if (!keys[e.code]) {
+    handleKeyPress(e.code);
+  }
+  keys[e.code] = true;
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+const GRAVITY = 0.65;
+const FRICTION = 0.82;
+const MOVE_ACCEL = 1.15;
+const MAX_SPEED = 5.8;
+const JUMP_FORCE = -12.8;
+
+let camera = { x: 0, y: 0, shake: 0 };
+let hitStop = 0;
+let score = 0;
+
+// Particles & Afterimages
+let particles = [];
+let afterimages = [];
+let floatingTexts = [];
+
+function spawnDust(x, y, count, color = '#cbd5e1', speedScale = 1) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 4 * speedScale,
+      vy: (-Math.random() * 2.5 - 0.5) * speedScale,
+      size: Math.random() * 4 + 2,
+      life: 1,
+      decay: Math.random() * 0.04 + 0.03,
+      color
+    });
+  }
+}
+
+function spawnSpark(x, y, count, color = '#72efdd') {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd = Math.random() * 6 + 2;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd,
+      size: Math.random() * 3 + 2,
+      life: 1,
+      decay: 0.05,
+      color
+    });
+  }
+}
+
+// Level Geometry
+const LEVEL_WIDTH = 2600;
+const LEVEL_HEIGHT = 700;
+
+const platforms = [
+  // Ground
+  { x: 0, y: 480, w: 750, h: 220, type: 'grass' },
+  { x: 850, y: 480, w: 600, h: 220, type: 'grass' },
+  { x: 1560, y: 450, w: 1040, h: 250, type: 'grass' },
+  // Floating platforms
+  { x: 240, y: 360, w: 160, h: 22, type: 'wood' },
+  { x: 480, y: 270, w: 180, h: 22, type: 'wood' },
+  { x: 740, y: 340, w: 120, h: 22, type: 'wood' },
+  { x: 1020, y: 350, w: 180, h: 22, type: 'wood' },
+  { x: 1280, y: 250, w: 200, h: 22, type: 'wood' },
+  { x: 1700, y: 330, w: 160, h: 22, type: 'wood' },
+  { x: 1960, y: 240, w: 220, h: 22, type: 'wood' }
+];
+
+// Collectible Gems
+let gems = [
+  { x: 310, y: 320, collected: false, bob: 0 },
+  { x: 560, y: 230, collected: false, bob: 1 },
+  { x: 800, y: 300, collected: false, bob: 2 },
+  { x: 1100, y: 310, collected: false, bob: 3 },
+  { x: 1370, y: 210, collected: false, bob: 4 },
+  { x: 1770, y: 290, collected: false, bob: 5 },
+  { x: 2060, y: 200, collected: false, bob: 6 }
+];
+
+// Training Dummies / Slimes to showcase combat sprite animations
+let enemies = [
+  { x: 550, y: 448, w: 32, h: 32, hp: 3, maxHp: 3, hurtTimer: 0, vx: 1.2, minX: 450, maxX: 700, squash: 0 },
+  { x: 1150, y: 448, w: 32, h: 32, hp: 3, maxHp: 3, hurtTimer: 0, vx: -1.4, minX: 900, maxX: 1380, squash: 0 },
+  { x: 1850, y: 418, w: 32, h: 32, hp: 4, maxHp: 4, hurtTimer: 0, vx: 1.6, minX: 1620, maxX: 2200, squash: 0 }
+];
+
+// Player Object
+const player = {
+  x: 120,
+  y: 380,
+  w: 24,
+  h: 42,
+  vx: 0,
+  vy: 0,
+  facing: 1,
+  grounded: false,
+  wasGrounded: false,
+  coyoteTimer: 0,
+  jumpBuffer: 0,
+  jumpsLeft: 2,
+  dashTimer: 0,
+  dashCooldown: 0,
+  attackTimer: 0,
+  attackHitboxActive: false,
+  landTimer: 0,
+  state: 'idle',
+  frameIndex: 0,
+  frameTimer: 0,
+  scaleX: 1,
+  scaleY: 1
+};
+
+function setAnimation(newState) {
+  if (player.state !== newState) {
+    player.state = newState;
+    player.frameIndex = 0;
+    player.frameTimer = 0;
+  }
+}
+
+function handleKeyPress(code) {
+  // Jump Buffer
+  if (code === 'Space' || code === 'KeyW' || code === 'ArrowUp') {
+    player.jumpBuffer = 8;
+  }
+  // Dash
+  if ((code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyK') && player.dashCooldown <= 0 && player.dashTimer <= 0) {
+    player.dashTimer = 11;
+    player.dashCooldown = 32;
+    player.vx = player.facing * 14.5;
+    player.vy = 0;
+    player.scaleX = 1.35;
+    player.scaleY = 0.72;
+    camera.shake = 5;
+    spawnDust(player.x + player.w / 2, player.y + player.h, 10, '#72efdd', 1.4);
+  }
+  // Attack
+  if ((code === 'KeyJ' || code === 'KeyZ') && player.attackTimer <= 0) {
+    player.attackTimer = 18;
+    player.attackHitboxActive = true;
+    player.vx += player.facing * 3.5;
+    enemies.forEach(e => e.hitThisSwing = false);
+  }
+}
+
+// ==========================================
+// 3. UPDATE LOOP
+// ==========================================
+function update() {
+  if (hitStop > 0) {
+    hitStop--;
+    return;
+  }
+
+  // Timers
+  if (player.coyoteTimer > 0) player.coyoteTimer--;
+  if (player.jumpBuffer > 0) player.jumpBuffer--;
+  if (player.dashCooldown > 0) player.dashCooldown--;
+  if (player.landTimer > 0) player.landTimer--;
+
+  // Dynamic Scale Recovery (Squash & Stretch spring)
+  player.scaleX += (1 - player.scaleX) * 0.2;
+  player.scaleY += (1 - player.scaleY) * 0.2;
+
+  // Horizontal Movement
+  const moveLeft = keys['ArrowLeft'] || keys['KeyA'];
+  const moveRight = keys['ArrowRight'] || keys['KeyD'];
+
+  if (player.dashTimer > 0) {
+    player.dashTimer--;
+    if (player.dashTimer % 2 === 0) {
+      afterimages.push({
+        x: player.x,
+        y: player.y,
+        facing: player.facing,
+        row: ANIMATIONS[player.state].row,
+        frame: Math.floor(player.frameIndex),
+        alpha: 0.65
+      });
+    }
+  } else {
+    if (moveLeft) {
+      player.vx -= MOVE_ACCEL;
+      if (player.attackTimer <= 0) player.facing = -1;
+    }
+    if (moveRight) {
+      player.vx += MOVE_ACCEL;
+      if (player.attackTimer <= 0) player.facing = 1;
+    }
+    if (!moveLeft && !moveRight) {
+      player.vx *= FRICTION;
+      if (Math.abs(player.vx) < 0.1) player.vx = 0;
+    }
+    if (player.vx > MAX_SPEED) player.vx = MAX_SPEED;
+    if (player.vx < -MAX_SPEED) player.vx = -MAX_SPEED;
+
+    // Gravity
+    player.vy += GRAVITY;
+    if (player.vy > 16) player.vy = 16;
+  }
+
+  // Jump Execution (Coyote + Double Jump)
+  if (player.jumpBuffer > 0) {
+    if (player.coyoteTimer > 0 || player.jumpsLeft > 0) {
+      const isDoubleJump = player.coyoteTimer <= 0;
+      player.vy = JUMP_FORCE * (isDoubleJump ? 0.92 : 1);
+      player.grounded = false;
+      player.coyoteTimer = 0;
+      player.jumpBuffer = 0;
+      player.jumpsLeft--;
+      player.dashTimer = 0;
+      player.scaleX = 0.75;
+      player.scaleY = 1.3;
+      spawnDust(player.x + player.w / 2, player.y + player.h, isDoubleJump ? 12 : 7, isDoubleJump ? '#ffd166' : '#cbd5e1', 1.1);
+    }
+  }
+
+  // Variable Jump Height
+  if (!(keys['Space'] || keys['KeyW'] || keys['ArrowUp']) && player.vy < -4) {
+    player.vy *= 0.85;
+  }
+
+  // Apply X & Collide
+  player.x += player.vx;
+  if (player.x < 0) { player.x = 0; player.vx = 0; }
+  if (player.x + player.w > LEVEL_WIDTH) { player.x = LEVEL_WIDTH - player.w; player.vx = 0; }
+
+  for (const p of platforms) {
+    if (p.type === 'grass' && rectIntersect(player, p)) {
+      if (player.vx > 0) player.x = p.x - player.w;
+      else if (player.vx < 0) player.x = p.x + p.w;
+      player.vx = 0;
+    }
+  }
+
+  // Apply Y & Collide
+  player.wasGrounded = player.grounded;
+  player.grounded = false;
+  player.y += player.vy;
+
+  for (const p of platforms) {
+    if (p.type === 'grass') {
+      if (rectIntersect(player, p)) {
+        if (player.vy > 0) {
+          player.y = p.y - player.h;
+          player.vy = 0;
+          player.grounded = true;
+        } else if (player.vy < 0) {
+          player.y = p.y + p.h;
+          player.vy = 0;
+        }
+      }
+    } else if (p.type === 'wood') {
+      // One-way platform
+      const prevBottom = player.y + player.h - player.vy;
+      if (player.vy >= 0 && prevBottom <= p.y + 6 && rectIntersect(player, p)) {
+        player.y = p.y - player.h;
+        player.vy = 0;
+        player.grounded = true;
+      }
+    }
+  }
+
+  // Landing & Coyote Time
+  if (player.grounded) {
+    player.coyoteTimer = 7;
+    player.jumpsLeft = 2;
+    if (!player.wasGrounded) {
+      player.landTimer = 8;
+      player.scaleX = 1.28;
+      player.scaleY = 0.75;
+      spawnDust(player.x + player.w / 2, player.y + player.h, 8, '#cbd5e1', 0.9);
+    }
+  }
+
+  // Pit Respawn
+  if (player.y > LEVEL_HEIGHT + 100) {
+    player.x = 120;
+    player.y = 300;
+    player.vx = 0;
+    player.vy = 0;
+    camera.shake = 8;
+  }
+
+  // Attack Logic & Hit Detection
+  if (player.attackTimer > 0) {
+    player.attackTimer--;
+    if (player.attackTimer >= 6 && player.attackTimer <= 13) {
+      const swordBox = {
+        x: player.facing === 1 ? player.x + player.w - 4 : player.x - 42,
+        y: player.y - 4,
+        w: 46,
+        h: player.h + 8
+      };
+      for (const enemy of enemies) {
+        if (enemy.hp > 0 && !enemy.hitThisSwing && rectIntersect(swordBox, enemy)) {
+          enemy.hitThisSwing = true;
+          enemy.hp--;
+          enemy.hurtTimer = 10;
+          enemy.squash = 1;
+          enemy.vx = player.facing * 5;
+          hitStop = 4;
+          camera.shake = 7;
+          spawnSpark(enemy.x + enemy.w / 2, enemy.y + enemy.h / 2, 14, '#ff3b5c');
+          floatingTexts.push({
+            x: enemy.x + enemy.w / 2,
+            y: enemy.y - 10,
+            text: enemy.hp <= 0 ? 'KO!' : '-1',
+            life: 1
+          });
+        }
+      }
+    }
+  }
+
+  // Update Enemies
+  for (const enemy of enemies) {
+    if (enemy.hp <= 0) continue;
+    if (enemy.hurtTimer > 0) {
+      enemy.hurtTimer--;
+      enemy.x += enemy.vx;
+      enemy.vx *= 0.85;
+      if (enemy.hurtTimer === 0) enemy.vx = (Math.random() > 0.5 ? 1 : -1) * 1.4;
+    } else {
+      enemy.x += enemy.vx;
+      if (enemy.x < enemy.minX) { enemy.x = enemy.minX; enemy.vx = Math.abs(enemy.vx); }
+      if (enemy.x + enemy.w > enemy.maxX) { enemy.x = enemy.maxX - enemy.w; enemy.vx = -Math.abs(enemy.vx); }
+    }
+    enemy.squash *= 0.85;
+  }
+
+  // Update Gems
+  for (const gem of gems) {
+    if (gem.collected) continue;
+    gem.bob += 0.08;
+    const gemBox = { x: gem.x - 10, y: gem.y - 10, w: 20, h: 20 };
+    if (rectIntersect(player, gemBox)) {
+      gem.collected = true;
+      score += 100;
+      scoreDisplay.textContent = `GEMS: ${score}`;
+      spawnSpark(gem.x, gem.y, 14, '#ffd166');
+      floatingTexts.push({ x: gem.x, y: gem.y - 12, text: '+100', life: 1 });
+    }
+  }
+
+  // Running Footstep Dust
+  if (player.grounded && Math.abs(player.vx) > 3.5 && Math.random() < 0.25) {
+    spawnDust(player.x + player.w / 2, player.y + player.h, 1, '#94a3b8', 0.5);
+  }
+
+  // Determine Animation State Priority
+  if (player.attackTimer > 0) {
+    setAnimation('attack');
+  } else if (player.dashTimer > 0) {
+    setAnimation('dash');
+  } else if (!player.grounded) {
+    if (player.vy < 0) setAnimation('jump');
+    else setAnimation('fall');
+  } else if (player.landTimer > 0 && Math.abs(player.vx) < 1) {
+    setAnimation('land');
+  } else if (Math.abs(player.vx) > 0.4) {
+    setAnimation('run');
+  } else {
+    setAnimation('idle');
+  }
+
+  // Advance Sprite Frame
+  const anim = ANIMATIONS[player.state];
+  const speedMult = player.state === 'run' ? Math.max(0.7, Math.abs(player.vx) / MAX_SPEED) : 1;
+  player.frameTimer += anim.speed * speedMult;
+  if (player.frameTimer >= 1) {
+    player.frameTimer = 0;
+    if (player.frameIndex + 1 < anim.frames) {
+      player.frameIndex++;
+    } else if (anim.loop) {
+      player.frameIndex = 0;
+    }
+  }
+
+  stateDisplay.textContent = `STATE: ${player.state.toUpperCase()} [F${player.frameIndex + 1}/${anim.frames}]`;
+
+  // Update Particles & Afterimages
+  particles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.15;
+    p.life -= p.decay;
+  });
+  particles = particles.filter(p => p.life > 0);
+
+  afterimages.forEach(a => a.alpha -= 0.06);
+  afterimages = afterimages.filter(a => a.alpha > 0);
+
+  floatingTexts.forEach(ft => {
+    ft.y -= 1.2;
+    ft.life -= 0.025;
+  });
+  floatingTexts = floatingTexts.filter(ft => ft.life > 0);
+
+  // Smooth Camera Follow + Screen Shake
+  const targetX = player.x + player.w / 2 - canvas.width / 2 + player.facing * 60;
+  const targetY = player.y + player.h / 2 - canvas.height / 2 - 30;
+  camera.x += (targetX - camera.x) * 0.1;
+  camera.y += (targetY - camera.y) * 0.1;
+
+  camera.x = Math.max(0, Math.min(LEVEL_WIDTH - canvas.width, camera.x));
+  camera.y = Math.max(-100, Math.min(LEVEL_HEIGHT - canvas.height, camera.y));
+
+  if (camera.shake > 0) camera.shake *= 0.85;
+  if (camera.shake < 0.2) camera.shake = 0;
+}
+
+function rectIntersect(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+// ==========================================
+// 4. RENDER LOOP
+// ==========================================
+function drawBackground() {
+  // Sky gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  grad.addColorStop(0, '#0f172a');
+  grad.addColorStop(1, '#1e293b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Parallax Distant Mountains
+  ctx.fillStyle = '#162033';
+  for (let i = 0; i < 8; i++) {
+    const mx = i * 320 - (camera.x * 0.2) % 320;
+    ctx.beginPath();
+    ctx.moveTo(mx - 100, canvas.height);
+    ctx.lineTo(mx + 80, 220);
+    ctx.lineTo(mx + 260, canvas.height);
+    ctx.fill();
+  }
+
+  // Parallax Mid Hills
+  ctx.fillStyle = '#1b2840';
+  for (let i = 0; i < 10; i++) {
+    const hx = i * 260 - (camera.x * 0.45) % 260;
+    ctx.beginPath();
+    ctx.moveTo(hx - 80, canvas.height);
+    ctx.lineTo(hx + 60, 310);
+    ctx.lineTo(hx + 200, canvas.height);
+    ctx.fill();
+  }
+}
+
+function draw() {
+  drawBackground();
+
+  ctx.save();
+  const shakeX = (Math.random() - 0.5) * camera.shake * 2;
+  const shakeY = (Math.random() - 0.5) * camera.shake * 2;
+  ctx.translate(-Math.round(camera.x + shakeX), -Math.round(camera.y + shakeY));
+
+  // Draw Platforms
+  for (const p of platforms) {
+    if (p.type === 'grass') {
+      ctx.fillStyle = '#273043';
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.fillStyle = '#10b981';
+      ctx.fillRect(p.x, p.y, p.w, 10);
+      ctx.fillStyle = '#059669';
+      ctx.fillRect(p.x, p.y + 10, p.w, 5);
+    } else {
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(p.x, p.y, p.w, 6);
+    }
+  }
+
+  // Draw Gems
+  for (const gem of gems) {
+    if (gem.collected) continue;
+    const gy = gem.y + Math.sin(gem.bob) * 5;
+    ctx.save();
+    ctx.translate(gem.x, gy);
+    ctx.rotate(Math.sin(gem.bob * 0.5) * 0.2);
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.lineTo(8, 0);
+    ctx.lineTo(0, 10);
+    ctx.lineTo(-8, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(-2, -4, 3, 3);
+    ctx.restore();
+  }
+
+  // Draw Enemies
+  for (const enemy of enemies) {
+    if (enemy.hp <= 0) continue;
+    ctx.save();
+    ctx.translate(enemy.x + enemy.w / 2, enemy.y + enemy.h);
+    const sx = 1 + enemy.squash * 0.3;
+    const sy = 1 - enemy.squash * 0.3;
+    ctx.scale(sx, sy);
+
+    ctx.fillStyle = enemy.hurtTimer > 0 ? '#ffffff' : '#ef4444';
+    ctx.fillRect(-enemy.w / 2, -enemy.h, enemy.w, enemy.h);
+
+    // Eyes
+    ctx.fillStyle = '#111';
+    const dir = enemy.vx >= 0 ? 4 : -8;
+    ctx.fillRect(dir, -22, 4, 6);
+    ctx.fillRect(dir + 7, -22, 4, 6);
+
+    // HP Bar
+    ctx.fillStyle = '#111';
+    ctx.fillRect(-16, -enemy.h - 10, 32, 5);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(-15, -enemy.h - 9, 30 * (enemy.hp / enemy.maxHp), 3);
+    ctx.restore();
+  }
+
+  // Draw Dash Afterimages
+  for (const a of afterimages) {
+    ctx.save();
+    ctx.globalAlpha = a.alpha * 0.6;
+    ctx.translate(Math.round(a.x + player.w / 2), Math.round(a.y + player.h));
+    ctx.scale(a.facing, 1);
+    ctx.drawImage(
+      spriteSheet,
+      a.frame * FRAME_W, a.row * FRAME_H, FRAME_W, FRAME_H,
+      -FRAME_W / 2, -FRAME_H + 8, FRAME_W, FRAME_H
+    );
+    ctx.restore();
+  }
+
+  // Draw Player Sprite
+  const anim = ANIMATIONS[player.state];
+  ctx.save();
+  ctx.translate(Math.round(player.x + player.w / 2), Math.round(player.y + player.h));
+  ctx.scale(player.facing * player.scaleX, player.scaleY);
+  ctx.drawImage(
+    spriteSheet,
+    player.frameIndex * FRAME_W, anim.row * FRAME_H, FRAME_W, FRAME_H,
+    -FRAME_W / 2, -FRAME_H + 8, FRAME_W, FRAME_H
+  );
+  ctx.restore();
+
+  // Draw Particles
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.round(p.size), Math.round(p.size));
+  }
+  ctx.globalAlpha = 1;
+
+  // Draw Floating Texts
+  ctx.font = 'bold 14px monospace';
+  ctx.textAlign = 'center';
+  for (const ft of floatingTexts) {
+    ctx.globalAlpha = Math.max(0, ft.life);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText(ft.text, Math.round(ft.x), Math.round(ft.y));
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+
+function gameLoop() {
+  update();
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>

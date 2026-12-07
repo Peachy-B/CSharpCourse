@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Juice Platformer - Extreme Tween Edition</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background-color: #0d0e15;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: #ffffff;
+  }
+  canvas {
+    background: linear-gradient(180deg, #161925 0%, #23293d 100%);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    border-radius: 12px;
+    border: 2px solid #2e354f;
+  }
+  .controls {
+    margin-top: 15px;
+    font-size: 14px;
+    color: #9aa5ce;
+    background: rgba(255, 255, 255, 0.05);
+    padding: 8px 20px;
+    border-radius: 20px;
+    letter-spacing: 0.5px;
+  }
+  .key {
+    background: #2e354f;
+    color: #7aa2f7;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: bold;
+    margin: 0 3px;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="960" height="540"></canvas>
+<div class="controls">
+  이동: <span class="key">←</span> <span class="key">→</span> 또는 <span class="key">A</span> <span class="key">D</span> &nbsp;|&nbsp; 
+  점프 (2단 가능): <span class="key">Space</span> / <span class="key">W</span> / <span class="key">↑</span> &nbsp;|&nbsp; 
+  대시: <span class="key">Shift</span> / <span class="key">Z</span> &nbsp;|&nbsp; 
+  리셋: <span class="key">R</span>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// ==========================================
+// 1. TWEEN ENGINE & EASING FUNCTIONS
+// ==========================================
+const Easing = {
+  linear: t => t,
+  outQuad: t => t * (2 - t),
+  inQuad: t => t * t,
+  outCubic: t => (--t) * t * t + 1,
+  outElastic: t => {
+    const p = 0.35;
+    return Math.pow(2, -10 * t) * Math.sin((t - p / 4) * (2 * Math.PI) / p) + 1;
+  },
+  outBack: t => {
+    const s = 1.70158;
+    return (--t) * t * ((s + 1) * t + s) + 1;
+  },
+  inOutSine: t => -(Math.cos(Math.PI * t) - 1) / 2
+};
+
+class TweenManager {
+  constructor() {
+    this.tweens = [];
+  }
+  to(target, props, duration, easing = Easing.outQuad, onComplete = null) {
+    // 동일 속성에 대한 기존 트윈 덮어쓰기
+    this.tweens = this.tweens.filter(tw => !(tw.target === target && Object.keys(props).some(k => k in tw.endProps)));
+    const startProps = {};
+    for (let key in props) {
+      startProps[key] = target[key];
+    }
+    this.tweens.push({
+      target, startProps, endProps: props, duration, elapsed: 0, easing, onComplete
+    });
+  }
+  update(dt) {
+    for (let i = this.tweens.length - 1; i >= 0; i--) {
+      const tw = this.tweens[i];
+      tw.elapsed += dt;
+      let progress = Math.min(tw.elapsed / tw.duration, 1);
+      let easeVal = tw.easing(progress);
+
+      for (let key in tw.endProps) {
+        tw.target[key] = tw.startProps[key] + (tw.endProps[key] - tw.startProps[key]) * easeVal;
+      }
+
+      if (progress >= 1) {
+        if (tw.onComplete) tw.onComplete();
+        this.tweens.splice(i, 1);
+      }
+    }
+  }
+}
+
+const tweens = new TweenManager();
+
+// ==========================================
+// 2. SCREEN SHAKE & PARTICLES & AFTERIMAGES
+// ==========================================
+const camera = {
+  shakeTime: 0,
+  shakeIntensity: 0,
+  shakeX: 0,
+  shakeY: 0,
+  triggerShake(intensity, duration) {
+    this.shakeIntensity = intensity;
+    this.shakeTime = duration;
+  },
+  update(dt) {
+    if (this.shakeTime > 0) {
+      this.shakeTime -= dt;
+      const damp = Math.max(0, this.shakeTime * 10);
+      this.shakeX = (Math.random() - 0.5) * 2 * this.shakeIntensity * Math.min(1, damp);
+      this.shakeY = (Math.random() - 0.5) * 2 * this.shakeIntensity * Math.min(1, damp);
+    } else {
+      this.shakeX = 0;
+      this.shakeY = 0;
+    }
+  }
+};
+
+class Particle {
+  constructor(x, y, vx, vy, size, color, life) {
+    this.x = x; this.y = y;
+    this.vx = vx; this.vy = vy;
+    this.size = size;
+    this.color = color;
+    this.life = life;
+    this.maxLife = life;
+    this.scale = 1;
+    // 생성 시 팝업 트윈
+    this.scale = 0.1;
+    tweens.to(this, { scale: 1 }, 0.1, Easing.outBack);
+  }
+  update(dt) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.vy += 400 * dt; // 약한 중력
+    this.life -= dt;
+  }
+  draw(ctx) {
+    const alpha = Math.max(0, this.life / this.maxLife);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = this.color;
+    ctx.translate(this.x, this.y);
+    ctx.scale(this.scale * alpha, this.scale * alpha);
+    ctx.fillRect(-this.size / 2, -this.size / 2, this.size, this.size);
+    ctx.restore();
+  }
+}
+
+let particles = [];
+let afterimages = [];
+let floatingTexts = [];
+
+function spawnParticles(x, y, count, color, speed = 150) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd = Math.random() * speed + 30;
+    particles.push(new Particle(
+      x, y,
+      Math.cos(angle) * spd,
+      Math.sin(angle) * spd - 50,
+      Math.random() * 6 + 4,
+      color,
+      Math.random() * 0.3 + 0.2
+    ));
+  }
+}
+
+function spawnFloatingText(text, x, y, color = '#fff') {
+  const obj = { text, x, y, alpha: 1, scale: 0.2, color };
+  tweens.to(obj, { y: y - 45, scale: 1 }, 0.4, Easing.outBack);
+  setTimeout(() => {
+    tweens.to(obj, { alpha: 0 }, 0.25, Easing.inQuad, () => {
+      floatingTexts = floatingTexts.filter(t => t !== obj);
+    });
+  }, 350);
+  floatingTexts.push(obj);
+}
+
+// ==========================================
+// 3. GAME OBJECTS (PLAYER, PLATFORMS, COINS)
+// ==========================================
+const player = {
+  x: 100, y: 300,
+  w: 36, h: 36,
+  vx: 0, vy: 0,
+  speed: 380,
+  jumpForce: -620,
+  gravity: 1650,
+  grounded: false,
+  jumpsLeft: 2,
+  facing: 1,
+  // Tween용 시각적 변환 속성 (실제 히트박스와 분리!)
+  scaleX: 1,
+  scaleY: 1,
+  rotation: 0,
+  flashAlpha: 0,
+  dashTimer: 0,
+  dashCooldown: 0,
+  afterimageTimer: 0,
+  eyeOffsetX: 0,
+  eyeOffsetY: 0,
+
+  reset() {
+    this.x = 100; this.y = 300;
+    this.vx = 0; this.vy = 0;
+    this.scaleX = 0.1; this.scaleY = 0.1;
+    this.rotation = 0;
+    tweens.to(this, { scaleX: 1, scaleY: 1 }, 0.4, Easing.outElastic);
+    spawnParticles(this.x + this.w/2, this.y + this.h/2, 15, '#7aa2f7', 200);
+  },
+
+  jump() {
+    if (this.jumpsLeft > 0) {
+      const isDoubleJump = !this.grounded && this.jumpsLeft === 1;
+      this.vy = this.jumpForce * (isDoubleJump ? 0.9 : 1);
+      this.grounded = false;
+      this.jumpsLeft--;
+
+      // 극대화된 Stretch (세로로 쭉 늘어나고 가로로 좁아짐)
+      this.scaleX = 0.55;
+      this.scaleY = 1.55;
+      tweens.to(this, { scaleX: 1, scaleY: 1 }, 0.35, Easing.outElastic);
+
+      if (isDoubleJump) {
+        // 2단 점프 시 공중제비 회전 트윈
+        this.rotation = 0;
+        tweens.to(this, { rotation: this.facing * Math.PI * 2 }, 0.4, Easing.outCubic, () => {
+          this.rotation = 0;
+        });
+        spawnParticles(this.x + this.w/2, this.y + this.h, 12, '#bb9af7', 160);
+      } else {
+        spawnParticles(this.x + this.w/2, this.y + this.h, 8, '#c0caf5', 120);
+      }
+    }
+  },
+
+  dash() {
+    if (this.dashCooldown <= 0 && this.dashTimer <= 0) {
+      this.dashTimer = 0.16;
+      this.dashCooldown = 0.55;
+      this.vy = 0;
+      this.vx = this.facing * 950;
+
+      // 대시 시 극단적인 수평 Stretch + 플래시
+      this.scaleX = 1.75;
+      this.scaleY = 0.5;
+      this.flashAlpha = 1;
+      tweens.to(this, { scaleX: 1, scaleY: 1 }, 0.3, Easing.outElastic);
+      tweens.to(this, { flashAlpha: 0 }, 0.25, Easing.outQuad);
+
+      camera.triggerShake(6, 0.15);
+      spawnParticles(this.x + this.w/2, this.y + this.h/2, 14, '#7dcfff', 220);
+    }
+  },
+
+  update(dt, platforms) {
+    // 쿨다운 및 타이머
+    if (this.dashCooldown > 0) this.dashCooldown -= dt;
+
+    if (this.dashTimer > 0) {
+      this.dashTimer -= dt;
+      this.afterimageTimer -= dt;
+      if (this.afterimageTimer <= 0) {
+        this.afterimageTimer = 0.025;
+        afterimages.push({
+          x: this.x, y: this.y, w: this.w, h: this.h,
+          scaleX: this.scaleX, scaleY: this.scaleY,
+          alpha: 0.6, color: '#7dcfff'
+        });
+      }
+    } else {
+      // 일반 좌우 이동
+      let moveDir = 0;
+      if (keys['ArrowLeft'] || keys['KeyA']) moveDir -= 1;
+      if (keys['ArrowRight'] || keys['KeyD']) moveDir += 1;
+
+      if (moveDir !== 0) {
+        this.facing = moveDir;
+        this.vx += (moveDir * this.speed - this.vx) * Math.min(1, dt * 18);
+      } else {
+        this.vx *= Math.pow(0.001, dt); // 부드러운 마찰 감속
+      }
+
+      // 중력 적용
+      this.vy += this.gravity * dt;
+    }
+
+    // 시선(눈동자) 트윈 부드럽게 이동
+    const targetEyeX = this.facing * 4;
+    const targetEyeY = Math.max(-3, Math.min(4, this.vy * 0.006));
+    this.eyeOffsetX += (targetEyeX - this.eyeOffsetX) * Math.min(1, dt * 15);
+    this.eyeOffsetY += (targetEyeY - this.eyeOffsetY) * Math.min(1, dt * 15);
+
+    // X축 이동 및 충돌
+    this.x += this.vx * dt;
+    if (this.x < 0) { this.x = 0; this.vx = 0; }
+    if (this.x + this.w > canvas.width) { this.x = canvas.width - this.w; this.vx = 0; }
+
+    for (let plat of platforms) {
+      if (this.checkCollision(plat)) {
+        if (this.vx > 0) this.x = plat.x - this.w;
+        else if (this.vx < 0) this.x = plat.x + plat.w;
+        this.vx = 0;
+      }
+    }
+
+    // Y축 이동 및 충돌
+    const wasGrounded = this.grounded;
+    const prevVy = this.vy;
+    this.grounded = false;
+    this.y += this.vy * dt;
+
+    for (let plat of platforms) {
+      if (this.checkCollision(plat)) {
+        if (this.vy > 0) {
+          this.y = plat.y - this.h;
+          this.grounded = true;
+          this.jumpsLeft = 2;
+          this.vy = 0;
+
+          // 착지 순간! 낙하 속도에 비례한 Squash 애니메이션
+          if (!wasGrounded && prevVy > 150) {
+            const impact = Math.min(1, prevVy / 900);
+            this.scaleX = 1 + 0.55 * impact;
+            this.scaleY = 1 - 0.45 * impact;
+            tweens.to(this, { scaleX: 1, scaleY: 1 }, 0.45, Easing.outElastic);
+
+            // 플랫폼 반동 트윈 (발판이 눌렸다가 튕겨 올라옴!)
+            plat.offsetY = 10 * impact;
+            tweens.to(plat, { offsetY: 0 }, 0.4, Easing.outElastic);
+
+            if (impact > 0.65) camera.triggerShake(5 * impact, 0.12);
+            spawnParticles(this.x + this.w/2, this.y + this.h, Math.floor(10 * impact) + 4, '#9ece6a', 140);
+          }
+        } else if (this.vy < 0) {
+          // 천장에 머리 부딪힘
+          this.y = plat.y + plat.h;
+          this.vy = 0;
+          this.scaleX = 1.35;
+          this.scaleY = 0.65;
+          tweens.to(this, { scaleX: 1, scaleY: 1 }, 0.3, Easing.outElastic);
+        }
+      }
+    }
+
+    // 화면 아래로 떨어지면 리셋
+    if (this.y > canvas.height + 100) {
+      camera.triggerShake(10, 0.25);
+      this.reset();
+    }
+  },
+
+  checkCollision(rect) {
+    return this.x < rect.x + rect.w &&
+           this.x + this.w > rect.x &&
+           this.y < rect.y + rect.h &&
+           this.y + this.h > rect.y;
+  },
+
+  draw(ctx) {
+    ctx.save();
+    // 발바닥 중심을 피벗(기준점)으로 설정해야 Squash & Stretch가 자연스러움!
+    const pivotX = this.x + this.w / 2;
+    const pivotY = this.y + this.h;
+
+    ctx.translate(pivotX, pivotY);
+    // 2단 점프 회전 시에는 중앙 기준으로 회전
+    if (this.rotation !== 0) {
+      ctx.translate(0, -this.h / 2);
+      ctx.rotate(this.rotation);
+      ctx.translate(0, this.h / 2);
+    }
+    ctx.scale(this.scaleX, this.scaleY);
+
+    // 몸통 그리기
+    ctx.fillStyle = '#f7768e';
+    ctx.beginPath();
+    ctx.roundRect(-this.w / 2, -this.h, this.w, this.h, 8);
+    ctx.fill();
+
+    // 대시 시 하얀색 플래시 오버레이
+    if (this.flashAlpha > 0) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${this.flashAlpha})`;
+      ctx.beginPath();
+      ctx.roundRect(-this.w / 2, -this.h, this.w, this.h, 8);
+      ctx.fill();
+    }
+
+    // 귀여운 눈 그리기
+    ctx.fillStyle = '#1a1b26';
+    const eyeY = -this.h * 0.6 + this.eyeOffsetY;
+    ctx.beginPath();
+    ctx.arc(-6 + this.eyeOffsetX, eyeY, 3.5, 0, Math.PI * 2);
+    ctx.arc(8 + this.eyeOffsetX, eyeY, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+};
+
+// 발판 생성 (등장 애니메이션 포함)
+class Platform {
+  constructor(x, y, w, h, color = '#414868', delay = 0) {
+    this.x = x; this.y = y;
+    this.w = w; this.h = h;
+    this.color = color;
+    this.offsetY = 0;
+    this.scale = 0;
+    setTimeout(() => {
+      tweens.to(this, { scale: 1 }, 0.5, Easing.outBack);
+    }, delay);
+  }
+  draw(ctx) {
+    if (this.scale <= 0.01) return;
+    ctx.save();
+    const cx = this.x + this.w / 2;
+    const cy = this.y + this.h / 2 + this.offsetY;
+    ctx.translate(cx, cy);
+    ctx.scale(this.scale, this.scale);
+
+    // 발판 그림자/하이라이트
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.roundRect(-this.w / 2, -this.h / 2, this.w, this.h, 6);
+    ctx.fill();
+
+    // 윗면 잔디/네온 라인
+    ctx.fillStyle = '#9ece6a';
+    ctx.beginPath();
+    ctx.roundRect(-this.w / 2, -this.h / 2, this.w, 5, [6, 6, 0, 0]);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// 수집 아이템 (코인/젬)
+class Coin {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.baseY = y;
+    this.radius = 12;
+    this.collected = false;
+    this.scale = 1;
+    this.alpha = 1;
+    this.bobOffset = Math.random() * Math.PI * 2;
+  }
+  update(time) {
+    if (!this.collected) {
+      this.y = this.baseY + Math.sin(time * 4 + this.bobOffset) * 6;
+    }
+  }
+  collect() {
+    if (this.collected) return;
+    this.collected = true;
+    score += 100;
+    
+    // 코인 획득 시 팡! 커지면서 위로 솟구치며 사라지는 트윈
+    tweens.to(this, { y: this.y - 40, scale: 2.0, alpha: 0 }, 0.35, Easing.outBack);
+    
+    // 플레이어 기쁨의 바운스 트윈
+    player.scaleX = 1.25;
+    player.scaleY = 1.25;
+    tweens.to(player, { scaleX: 1, scaleY: 1 }, 0.3, Easing.outElastic);
+
+    camera.triggerShake(3, 0.08);
+    spawnParticles(this.x, this.y, 12, '#e0af68', 180);
+    spawnFloatingText('+100', this.x, this.y - 10, '#e0af68');
+  }
+  draw(ctx) {
+    if (this.alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = this.alpha;
+    ctx.translate(this.x, this.y);
+    ctx.scale(this.scale, this.scale);
+    ctx.rotate(Math.PI / 4);
+
+    ctx.fillStyle = '#e0af68';
+    ctx.fillRect(-this.radius * 0.7, -this.radius * 0.7, this.radius * 1.4, this.radius * 1.4);
+    
+    ctx.fillStyle = '#fff3b0';
+    ctx.fillRect(-this.radius * 0.35, -this.radius * 0.35, this.radius * 0.7, this.radius * 0.7);
+    ctx.restore();
+  }
+}
+
+// ==========================================
+// 4. LEVEL SETUP & INPUT HANDLING
+// ==========================================
+let score = 0;
+let platforms = [];
+let coins = [];
+
+function initLevel() {
+  score = 0;
+  platforms = [
+    new Platform(40, 460, 260, 28, '#3b4261', 0),
+    new Platform(360, 410, 180, 24, '#3b4261', 80),
+    new Platform(600, 340, 200, 24, '#3b4261', 160),
+    new Platform(320, 250, 180, 24, '#3b4261', 240),
+    new Platform(80, 190, 160, 24, '#3b4261', 320),
+    new Platform(680, 170, 220, 24, '#3b4261', 400),
+    new Platform(830, 450, 90, 24, '#3b4261', 480)
+  ];
+
+  coins = [
+    new Coin(450, 360),
+    new Coin(700, 290),
+    new Coin(410, 200),
+    new Coin(160, 140),
+    new Coin(790, 120),
+    new Coin(875, 400)
+  ];
+
+  player.reset();
+}
+
+const keys = {};
+window.addEventListener('keydown', e => {
+  if (!keys[e.code]) {
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+      player.jump();
+    }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyZ') {
+      player.dash();
+    }
+    if (e.code === 'KeyR') {
+      initLevel();
+    }
+  }
+  keys[e.code] = true;
+});
+
+window.addEventListener('keyup', e => {
+  keys[e.code] = false;
+  // 가변 점프 높이 (버튼을 일찍 떼면 상승 속도 감쇠)
+  if ((e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') && player.vy < -200) {
+    player.vy *= 0.55;
+  }
+});
+
+// ==========================================
+// 5. MAIN GAME LOOP
+// ==========================================
+let lastTime = performance.now();
+
+function gameLoop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  const totalTime = now / 1000;
+
+  // 업데이트
+  tweens.update(dt);
+  camera.update(dt);
+  player.update(dt, platforms);
+
+  coins.forEach(c => {
+    c.update(totalTime);
+    if (!c.collected) {
+      const dx = (player.x + player.w / 2) - c.x;
+      const dy = (player.y + player.h / 2) - c.y;
+      if (Math.hypot(dx, dy) < player.w * 0.6 + c.radius) {
+        c.collect();
+      }
+    }
+  });
+
+  // 모든 코인 수집 시 자동 리스폰 트윈
+  if (coins.every(c => c.collected && c.alpha <= 0.05)) {
+    spawnFloatingText('ALL CLEAR! RESPAWN!', canvas.width / 2, 100, '#9ece6a');
+    camera.triggerShake(8, 0.2);
+    coins.forEach((c, idx) => {
+      setTimeout(() => {
+        c.collected = false;
+        c.y = c.baseY;
+        c.scale = 0.01;
+        c.alpha = 1;
+        tweens.to(c, { scale: 1 }, 0.45, Easing.outElastic);
+      }, idx * 70);
+    });
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    particles[i].update(dt);
+    if (particles[i].life <= 0) particles.splice(i, 1);
+  }
+
+  for (let i = afterimages.length - 1; i >= 0; i--) {
+    afterimages[i].alpha -= dt * 2.5;
+    if (afterimages[i].alpha <= 0) afterimages.splice(i, 1);
+  }
+
+  // 렌더링
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.save();
+  // 카메라 쉐이크 적용
+  ctx.translate(camera.shakeX, camera.shakeY);
+
+  // 배경 그리드 장식
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 48) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y < canvas.height; y += 48) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+
+  // 발판 그리기
+  platforms.forEach(p => p.draw(ctx));
+
+  // 코인 그리기
+  coins.forEach(c => c.draw(ctx));
+
+  // 대시 잔상 그리기
+  afterimages.forEach(img => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, img.alpha);
+    ctx.translate(img.x + img.w / 2, img.y + img.h);
+    ctx.scale(img.scaleX, img.scaleY);
+    ctx.fillStyle = img.color;
+    ctx.beginPath();
+    ctx.roundRect(-img.w / 2, -img.h, img.w, img.h, 8);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  // 플레이어 그리기
+  player.draw(ctx);
+
+  // 파티클 그리기
+  particles.forEach(p => p.draw(ctx));
+
+  // 플로팅 텍스트 그리기
+  floatingTexts.forEach(ft => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, ft.alpha);
+    ctx.translate(ft.x, ft.y);
+    ctx.scale(ft.scale, ft.scale);
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillStyle = ft.color;
+    ctx.textAlign = 'center';
+    ctx.fillText(ft.text, 0, 0);
+    ctx.restore();
+  });
+
+  ctx.restore();
+
+  // UI 점수 표시
+  ctx.fillStyle = '#c0caf5';
+  ctx.font = 'bold 22px sans-serif';
+  ctx.fillText(`SCORE: ${score}`, 28, 42);
+
+  requestAnimationFrame(gameLoop);
+}
+
+initLevel();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

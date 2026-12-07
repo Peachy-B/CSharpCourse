@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>3D Action FSM Prototype</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body { background: #0d1117; color: #e6edf3; font-family: 'Segoe UI', Malgun Gothic, sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  
+  #ui-layer {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; padding: 20px; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  
+  .top-hud { display: flex; justify-content: space-between; align-items: flex-start; }
+  
+  .status-panel {
+    background: rgba(13, 17, 23, 0.85); border: 1px solid #30363d;
+    border-radius: 10px; padding: 15px 20px; min-width: 300px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+  }
+  .bar-group { margin-bottom: 10px; }
+  .bar-label { display: flex; justify-content: space-between; font-size: 13px; font-weight: bold; margin-bottom: 4px; }
+  .bar-bg { width: 100%; height: 12px; background: #21262d; border-radius: 6px; overflow: hidden; }
+  .bar-fill { height: 100%; transition: width 0.1s ease-out; }
+  #hp-fill { background: linear-gradient(90deg, #da3633, #f85149); width: 100%; }
+  #sp-fill { background: linear-gradient(90deg, #d29922, #e3b341); width: 100%; }
+  
+  .state-badge {
+    display: inline-block; padding: 6px 12px; border-radius: 6px;
+    font-size: 15px; font-weight: bold; background: #1f6feb; color: #fff;
+    margin-top: 5px; letter-spacing: 0.5px;
+  }
+  .sub-state { font-size: 12px; color: #8b949e; margin-top: 4px; }
+
+  .enemy-panel {
+    background: rgba(13, 17, 23, 0.85); border: 1px solid #30363d;
+    border-radius: 10px; padding: 15px 20px; min-width: 260px; text-align: right;
+  }
+  #enemy-hp-fill { background: linear-gradient(90deg, #8957e5, #a371f7); width: 100%; }
+
+  .bottom-hud { display: flex; justify-content: space-between; align-items: flex-end; }
+  .controls-box {
+    background: rgba(13, 17, 23, 0.8); border: 1px solid #30363d;
+    border-radius: 10px; padding: 14px 18px; font-size: 13px; line-height: 1.7;
+  }
+  .controls-box h3 { font-size: 14px; color: #58a6ff; margin-bottom: 6px; }
+  kbd {
+    background: #21262d; border: 1px solid #484f58; border-radius: 4px;
+    padding: 2px 6px; font-family: monospace; font-size: 12px; color: #c9d1d9;
+  }
+
+  #combat-log {
+    background: rgba(13, 17, 23, 0.75); border: 1px solid #30363d;
+    border-radius: 10px; padding: 12px 16px; width: 320px; height: 140px;
+    overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
+    font-size: 12px; color: #8b949e;
+  }
+  .log-entry { margin-top: 3px; animation: fadeIn 0.2s; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  #center-banner {
+    position: absolute; top: 35%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 32px; font-weight: 900; text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+    pointer-events: none; opacity: 0; transition: opacity 0.2s;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="ui-layer">
+  <div class="top-hud">
+    <div class="status-panel">
+      <div class="bar-group">
+        <div class="bar-label"><span>HP (체력)</span><span id="hp-text">100 / 100</span></div>
+        <div class="bar-bg"><div id="hp-fill" class="bar-fill"></div></div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-label"><span>ULT / GUARD (게이지)</span><span id="sp-text">100 / 100</span></div>
+        <div class="bar-bg"><div id="sp-fill" class="bar-fill"></div></div>
+      </div>
+      <div>현재 FSM 상태: <span id="fsm-state" class="state-badge">대기 (IDLE)</span></div>
+      <div id="fsm-detail" class="sub-state">조준(록온): OFF | 지상 상태</div>
+    </div>
+
+    <div class="enemy-panel">
+      <div class="bar-group">
+        <div class="bar-label"><span id="enemy-state-text">대기 중</span><span>훈련용 골렘 (BOSS)</span></div>
+        <div class="bar-bg"><div id="enemy-hp-fill" class="bar-fill"></div></div>
+      </div>
+      <div style="font-size: 12px; color: #8b949e;">골렘은 주기적으로 붉게 빛나며 공격합니다.<br>타이밍에 맞춰 [K] 막기 후 [J] 반격을 시도하세요!</div>
+    </div>
+  </div>
+
+  <div id="center-banner">PARRY!</div>
+
+  <div class="bottom-hud">
+    <div class="controls-box">
+      <h3>🎮 조작법 (FSM 테스트)</h3>
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> : 걷기 / <b>같은 방향 두 번(더블탭)</b> : 달리기</div>
+      <div><kbd>Space</kbd> : 점프 (무릎굽히기 준비 ➔ 상승 ➔ 낙하 ➔ 착지)</div>
+      <div><kbd>J</kbd> : 약공격 (연속 3타) / 공중 약공격</div>
+      <div><kbd>U</kbd> : 강공격 / 공중 강공격</div>
+      <div><kbd>K</kbd> (홀드) : 막기 (타이밍 성공 시 <b>패링</b> ➔ <kbd>J</kbd> <b>반격</b>)</div>
+      <div><kbd>I</kbd> : 필살기 (게이지 50 소모, 무적 판정)</div>
+      <div><kbd>Tab</kbd> 또는 <kbd>L</kbd> : 적 조준(록온) 토글</div>
+    </div>
+    <div id="combat-log"></div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// UI Elements
+const elHpFill = document.getElementById('hp-fill');
+const elHpText = document.getElementById('hp-text');
+const elSpFill = document.getElementById('sp-fill');
+const elSpText = document.getElementById('sp-text');
+const elFsmState = document.getElementById('fsm-state');
+const elFsmDetail = document.getElementById('fsm-detail');
+const elEnemyHpFill = document.getElementById('enemy-hp-fill');
+const elEnemyState = document.getElementById('enemy-state-text');
+const elCombatLog = document.getElementById('combat-log');
+const elBanner = document.getElementById('center-banner');
+
+function addLog(msg, color = '#c9d1d9') {
+  const div = document.createElement('div');
+  div.className = 'log-entry';
+  div.style.color = color;
+  div.textContent = `> ${msg}`;
+  elCombatLog.appendChild(div);
+  if (elCombatLog.children.length > 6) {
+    elCombatLog.removeChild(elCombatLog.firstChild);
+  }
+}
+
+let bannerTimer = 0;
+function showBanner(text, color = '#58a6ff') {
+  elBanner.textContent = text;
+  elBanner.style.color = color;
+  elBanner.style.opacity = 1;
+  bannerTimer = 0.8;
+}
+
+// 3D Software Renderer Helpers
+const focalLength = 550;
+const camera = { x: 0, y: 180, z: -380, pitch: 0.35 };
+
+function project3D(x, y, z) {
+  // Translate relative to camera
+  let dx = x - camera.x;
+  let dy = y - camera.y;
+  let dz = z - camera.z;
+
+  // Rotate pitch
+  let cosP = Math.cos(camera.pitch);
+  let sinP = Math.sin(camera.pitch);
+  let ry = dy * cosP - dz * sinP;
+  let rz = dy * sinP + dz * cosP;
+
+  if (rz <= 10) return null;
+  let scale = focalLength / rz;
+  return {
+    x: canvas.width / 2 + dx * scale,
+    y: canvas.height / 2 - ry * scale,
+    scale: scale,
+    z: rz
+  };
+}
+
+function draw3DBox(cx, cy, cz, w, h, d, yaw, color, strokeColor = '#000') {
+  const hw = w / 2, hh = h / 2, hd = d / 2;
+  const localVerts = [
+    [-hw, -hh, -hd], [hw, -hh, -hd], [hw, hh, -hd], [-hw, hh, -hd],
+    [-hw, -hh, hd],  [hw, -hh, hd],  [hw, hh, hd],  [-hw, hh, hd]
+  ];
+
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+
+  const projVerts = localVerts.map(v => {
+    let rx = v[0] * cosY - v[2] * sinY + cx;
+    let ry = v[1] + cy;
+    let rz = v[0] * sinY + v[2] * cosY + cz;
+    return project3D(rx, ry, rz);
+  });
+
+  if (projVerts.some(v => v === null)) return;
+
+  const faces = [
+    [0, 1, 2, 3], // back
+    [4, 5, 6, 7], // front
+    [0, 4, 7, 3], // left
+    [1, 5, 6, 2], // right
+    [3, 2, 6, 7], // top
+    [0, 1, 5, 4]  // bottom
+  ];
+
+  // Painter's algorithm per face
+  const sortedFaces = faces.map((f, idx) => {
+    let avgZ = (projVerts[f[0]].z + projVerts[f[1]].z + projVerts[f[2]].z + projVerts[f[3]].z) / 4;
+    return { f, avgZ, idx };
+  }).sort((a, b) => b.avgZ - a.avgZ);
+
+  sortedFaces.forEach(({ f, idx }) => {
+    ctx.beginPath();
+    ctx.moveTo(projVerts[f[0]].x, projVerts[f[0]].y);
+    for (let i = 1; i < 4; i++) {
+      ctx.lineTo(projVerts[f[i]].x, projVerts[f[i]].y);
+    }
+    ctx.closePath();
+    
+    // Simple shading
+    ctx.fillStyle = color;
+    ctx.fill();
+    if (idx === 4) {
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fill();
+    } else if (idx === 0 || idx === 2) {
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fill();
+    }
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  });
+}
+
+// Input Handling & Double Tap Detection
+const keys = {};
+const lastTapTime = {};
+let isRunningInput = false;
+const DOUBLE_TAP_WINDOW = 250; // ms
+
+window.addEventListener('keydown', (e) => {
+  const code = e.code;
+  if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+    e.preventDefault();
+  }
+
+  if (!keys[code]) {
+    const now = performance.now();
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) {
+      if (lastTapTime[code] && (now - lastTapTime[code] < DOUBLE_TAP_WINDOW)) {
+        isRunningInput = true;
+      }
+      lastTapTime[code] = now;
+    }
+
+    // Action Triggers
+    if (code === 'Space') handleJumpInput();
+    if (code === 'KeyJ') handleLightAttackInput();
+    if (code === 'KeyU') handleHeavyAttackInput();
+    if (code === 'KeyI') handleUltimateInput();
+    if (code === 'Tab' || code === 'KeyL') toggleLockOn();
+  }
+  keys[code] = true;
+});
+
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  if (!keys['KeyW'] && !keys['KeyA'] && !keys['KeyS'] && !keys['KeyD']) {
+    isRunningInput = false;
+  }
+});
+
+// Game Entities
+const player = {
+  x: -80, y: 0, z: 0,
+  vx: 0, vy: 0, vz: 0,
+  yaw: 0,
+  hp: 100, maxHp: 100,
+  sp: 100, maxSp: 100,
+  isGrounded: true,
+  lockOn: false,
+  state: 'IDLE', // IDLE, WALK, RUN, CROUCH_PREP, JUMP, FALL, CROUCH_LAND, LIGHT_ATK, HEAVY_ATK, JUMP_LIGHT_ATK, JUMP_HEAVY_ATK, GUARD, GUARD_SUCCESS, COUNTER, HIT, ULTIMATE
+  stateTimer: 0,
+  comboStep: 0,
+  guardStartTime: 0,
+  hitRegistered: false,
+  animTime: 0
+};
+
+const enemy = {
+  x: 100, y: 0, z: 40,
+  yaw: Math.PI,
+  hp: 300, maxHp: 300,
+  state: 'IDLE', // IDLE, WINDUP, ATTACK, STUNNED, HIT
+  timer: 2.0,
+  hitRegistered: false
+};
+
+// Particles
+const particles = [];
+function spawnParticles(x, y, z, color, count = 12) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y, z,
+      vx: (Math.random() - 0.5) * 220,
+      vy: Math.random() * 180 + 50,
+      vz: (Math.random() - 0.5) * 220,
+      life: 0.4 + Math.random() * 0.3,
+      color
+    });
+  }
+}
+
+// State Transition Function
+function changeState(newState, duration = 0) {
+  if (player.state === newState && newState !== 'LIGHT_ATK') return;
+  player.state = newState;
+  player.stateTimer = duration;
+  player.hitRegistered = false;
+
+  if (newState === 'GUARD') {
+    player.guardStartTime = performance.now();
+  }
+  if (newState !== 'LIGHT_ATK') {
+    player.comboStep = 0;
+  }
+}
+
+function toggleLockOn() {
+  player.lockOn = !player.lockOn;
+  addLog(`조준(록온) 모드: ${player.lockOn ? 'ON' : 'OFF'}`, '#58a6ff');
+}
+
+function handleJumpInput() {
+  const canJumpStates = ['IDLE', 'WALK', 'RUN', 'CROUCH_LAND'];
+  if (player.isGrounded && canJumpStates.includes(player.state)) {
+    changeState('CROUCH_PREP', 0.12); // 무릎 굽히기 (점프 준비)
+  }
+}
+
+function handleLightAttackInput() {
+  if (player.state === 'HIT' || player.state === 'ULTIMATE') return;
+
+  // 막기 성공 후 반격
+  if (player.state === 'GUARD_SUCCESS') {
+    changeState('COUNTER', 0.45);
+    addLog('반격(Counter) 발동!', '#3fb950');
+    showBanner('COUNTER ATTACK!', '#3fb950');
+    return;
+  }
+
+  // 공중 약공격
+  if (!player.isGrounded && ['JUMP', 'FALL'].includes(player.state)) {
+    changeState('JUMP_LIGHT_ATK', 0.35);
+    return;
+  }
+
+  // 지상 약공격 (3연타 콤보)
+  if (player.isGrounded) {
+    if (['IDLE', 'WALK', 'RUN', 'CROUCH_LAND'].includes(player.state)) {
+      player.comboStep = 1;
+      changeState('LIGHT_ATK', 0.38);
+    } else if (player.state === 'LIGHT_ATK' && player.stateTimer < 0.22 && player.comboStep < 3) {
+      player.comboStep++;
+      changeState('LIGHT_ATK', 0.42);
+    }
+  }
+}
+
+function handleHeavyAttackInput() {
+  if (player.state === 'HIT' || player.state === 'ULTIMATE') return;
+
+  if (!player.isGrounded && ['JUMP', 'FALL'].includes(player.state)) {
+    changeState('JUMP_HEAVY_ATK', 0.45);
+    player.vy = -120; // 내려찍기 가속
+    return;
+  }
+
+  if (player.isGrounded && ['IDLE', 'WALK', 'RUN', 'CROUCH_LAND', 'LIGHT_ATK'].includes(player.state)) {
+    changeState('HEAVY_ATK', 0.65);
+  }
+}
+
+function handleUltimateInput() {
+  if (player.state === 'ULTIMATE') return;
+  if (player.sp < 50) {
+    addLog('필살기 게이지가 부족합니다 (필요: 50)', '#f85149');
+    return;
+  }
+  player.sp -= 50;
+  changeState('ULTIMATE', 0.9);
+  addLog('필살기(ULTIMATE) 발동! (무적 판정)', '#d2a8ff');
+  showBanner('ULTIMATE SLASH!', '#d2a8ff');
+  spawnParticles(player.x, player.y + 40, player.z, '#d2a8ff', 25);
+}
+
+// Damage & Guard Resolution
+function triggerPlayerHit(damage) {
+  if (player.state === 'ULTIMATE' || player.state === 'COUNTER') return; // 무적
+
+  if (player.state === 'GUARD') {
+    const guardHeldMs = performance.now() - player.guardStartTime;
+    // 패링(막기 성공) 판정: 가드 직후 0.35초 이내 & 게이지 보유
+    if (guardHeldMs <= 350 && player.sp >= 10) {
+      player.sp = Math.min(player.maxSp, player.sp + 15);
+      changeState('GUARD_SUCCESS', 0.6);
+      addLog('막기 성공(패링)! [J] 키로 반격 가능!', '#58a6ff');
+      showBanner('GUARD SUCCESS! [J] COUNTER', '#58a6ff');
+      spawnParticles(player.x, player.y + 40, player.z, '#58a6ff', 18);
+      return;
+    } else if (player.sp >= 25) {
+      // 일반 가드 방어
+      player.sp -= 25;
+      addLog('가드로 공격을 막아냈습니다 (-25 게이지)', '#e3b341');
+      spawnParticles(player.x, player.y + 40, player.z, '#e3b341', 10);
+      return;
+    } else {
+      // 가드 실패 -> 피격 전이
+      addLog('가드 파괴(막기 실패) ➔ 피격!', '#f85149');
+      showBanner('GUARD BREAK!', '#f85149');
+    }
+  }
+
+  player.hp = Math.max(0, player.hp - damage);
+  changeState('HIT', 0.5);
+  addLog(`피격! 데미지 ${damage} 입음`, '#f85149');
+  spawnParticles(player.x, player.y + 40, player.z, '#f85149', 15);
+  if (player.hp === 0) {
+    addLog('체력이 0이 되어 자동 부활합니다.', '#8b949e');
+    player.hp = 100;
+  }
+}
+
+function checkAttackHitbox(range, damage, knockback) {
+  if (player.hitRegistered) return;
+  const dx = enemy.x - player.x;
+  const dz = enemy.z - player.z;
+  const dist = Math.hypot(dx, dz);
+
+  if (dist <= range) {
+    player.hitRegistered = true;
+    enemy.hp = Math.max(0, enemy.hp - damage);
+    enemy.x += (dx / (dist || 1)) * knockback;
+    enemy.z += (dz / (dist || 1)) * knockback;
+    player.sp = Math.min(player.maxSp, player.sp + 10);
+    
+    spawnParticles(enemy.x, enemy.y + 50, enemy.z, '#ffa657', 16);
+    addLog(`적 명중! (${damage} 데미지)`, '#ffa657');
+
+    if (enemy.state !== 'ATTACK') {
+      enemy.state = 'HIT';
+      enemy.timer = 0.35;
+    }
+
+    if (enemy.hp === 0) {
+      addLog('골렘 격파! 새로운 골렘이 소환됩니다.', '#3fb950');
+      showBanner('TARGET DESTROYED!', '#3fb950');
+      enemy.hp = enemy.maxHp;
+      enemy.x = 120; enemy.z = 50;
+    }
+  }
+}
+
+// Update Loop
+function update(dt) {
+  player.animTime += dt;
+  if (bannerTimer > 0) {
+    bannerTimer -= dt;
+    if (bannerTimer <= 0) elBanner.style.opacity = 0;
+  }
+
+  // SP Regen
+  if (player.state !== 'GUARD') {
+    player.sp = Math.min(player.maxSp, player.sp + 6 * dt);
+  }
+
+  // Movement Input Vector
+  let moveX = 0, moveZ = 0;
+  if (keys['KeyW']) moveZ += 1;
+  if (keys['KeyS']) moveZ -= 1;
+  if (keys['KeyA']) moveX -= 1;
+  if (keys['KeyD']) moveX += 1;
+  const hasMoveInput = (moveX !== 0 || moveZ !== 0);
+  if (hasMoveInput) {
+    const len = Math.hypot(moveX, moveZ);
+    moveX /= len; moveZ /= len;
+  }
+
+  // Guard Hold Check
+  if (keys['KeyK'] && player.isGrounded && ['IDLE', 'WALK', 'RUN', 'CROUCH_LAND'].includes(player.state)) {
+    changeState('GUARD');
+  } else if (!keys['KeyK'] && player.state === 'GUARD') {
+    changeState('IDLE');
+  }
+
+  // State Machine Logic
+  if (player.stateTimer > 0) {
+    player.stateTimer -= dt;
+  }
+
+  switch (player.state) {
+    case 'IDLE':
+    case 'WALK':
+    case 'RUN':
+      if (!hasMoveInput) {
+        changeState('IDLE');
+        player.vx = 0; player.vz = 0;
+      } else {
+        if (isRunningInput) {
+          changeState('RUN');
+          player.vx = moveX * 260;
+          player.vz = moveZ * 260;
+        } else {
+          changeState('WALK');
+          player.vx = moveX * 130;
+          player.vz = moveZ * 130;
+        }
+      }
+      break;
+
+    case 'CROUCH_PREP': // 무릎 굽히기 (점프 준비)
+      player.vx *= 0.8; player.vz *= 0.8;
+      if (player.stateTimer <= 0) {
+        player.isGrounded = false;
+        player.vy = 340;
+        changeState('JUMP');
+      }
+      break;
+
+    case 'JUMP':
+      if (hasMoveInput) {
+        player.vx = moveX * 160; player.vz = moveZ * 160;
+      }
+      if (player.vy <= 0) {
+        changeState('FALL');
+      }
+      break;
+
+    case 'FALL':
+      if (hasMoveInput) {
+        player.vx = moveX * 160; player.vz = moveZ * 160;
+      }
+      break;
+
+    case 'CROUCH_LAND': // 무릎 굽히기 (착지 후딜)
+      player.vx *= 0.5; player.vz *= 0.5;
+      // 이동 입력 시 즉시 걷기/달리기로 캔슬
+      if (hasMoveInput) {
+        changeState(isRunningInput ? 'RUN' : 'WALK');
+      } else if (player.stateTimer <= 0) {
+        changeState('IDLE');
+      }
+      break;
+
+    case 'LIGHT_ATK':
+      player.vx *= 0.85; player.vz *= 0.85;
+      if (player.stateTimer < 0.25 && player.stateTimer > 0.1) {
+        checkAttackHitbox(95, 18 + player.comboStep * 4, 12);
+      }
+      if (player.stateTimer <= 0) changeState('IDLE');
+      break;
+
+    case 'HEAVY_ATK':
+      player.vx *= 0.8; player.vz *= 0.8;
+      if (player.stateTimer < 0.35 && player.stateTimer > 0.15) {
+        checkAttackHitbox(115, 45, 35);
+      }
+      if (player.stateTimer <= 0) changeState('IDLE');
+      break;
+
+    case 'JUMP_LIGHT_ATK':
+      if (player.stateTimer < 0.2) checkAttackHitbox(95, 22, 10);
+      if (player.stateTimer <= 0) changeState(player.isGrounded ? 'CROUCH_LAND' : 'FALL', 0.15);
+      break;
+
+    case 'JUMP_HEAVY_ATK':
+      if (player.stateTimer < 0.25) checkAttackHitbox(110, 40, 25);
+      if (player.stateTimer <= 0) changeState(player.isGrounded ? 'CROUCH_LAND' : 'FALL', 0.2);
+      break;
+
+    case 'GUARD':
+      // 가드 중 느린 이동
+      player.vx = moveX * 55;
+      player.vz = moveZ * 55;
+      break;
+
+    case 'GUARD_SUCCESS':
+      player.vx = 0; player.vz = 0;
+      if (player.stateTimer <= 0) {
+        changeState(keys['KeyK'] ? 'GUARD' : 'IDLE');
+      }
+      break;
+
+    case 'COUNTER':
+      player.vx = Math.sin(player.yaw) * 180;
+      player.vz = Math.cos(player.yaw) * 180;
+      if (player.stateTimer < 0.3) checkAttackHitbox(120, 65, 45);
+      if (player.stateTimer <= 0) changeState('IDLE');
+      break;
+
+    case 'HIT':
+      player.vx *= 0.85; player.vz *= 0.85;
+      if (player.stateTimer <= 0) changeState('IDLE');
+      break;
+
+    case 'ULTIMATE':
+      player.vx = 0; player.vz = 0;
+      if (player.stateTimer < 0.5 && player.stateTimer > 0.2) {
+        checkAttackHitbox(180, 110, 60);
+      }
+      if (player.stateTimer <= 0) changeState('IDLE');
+      break;
+  }
+
+  // Gravity & Vertical Position
+  if (!player.isGrounded) {
+    player.vy -= 880 * dt;
+    player.y += player.vy * dt;
+    if (player.y <= 0) {
+      player.y = 0;
+      player.vy = 0;
+      player.isGrounded = true;
+      changeState('CROUCH_LAND', 0.18); // 착지 시 무릎 굽히기 전이
+    }
+  }
+
+  // Apply Horizontal Position & Arena Bounds
+  player.x = Math.max(-280, Math.min(280, player.x + player.vx * dt));
+  player.z = Math.max(-220, Math.min(260, player.z + player.vz * dt));
+
+  // Facing / Lock-on Orientation
+  if (player.lockOn) {
+    player.yaw = Math.atan2(enemy.x - player.x, enemy.z - player.z);
+  } else if (hasMoveInput && ['WALK', 'RUN', 'JUMP', 'FALL'].includes(player.state)) {
+    player.yaw = Math.atan2(moveX, moveZ);
+  }
+
+  // Enemy AI Logic
+  enemy.timer -= dt;
+  const distToPlayer = Math.hypot(player.x - enemy.x, player.z - enemy.z);
+  enemy.yaw = Math.atan2(player.x - enemy.x, player.z - enemy.z);
+
+  if (enemy.state === 'IDLE') {
+    if (distToPlayer > 85) {
+      enemy.x += Math.sin(enemy.yaw) * 65 * dt;
+      enemy.z += Math.cos(enemy.yaw) * 65 * dt;
+    } else if (enemy.timer <= 0) {
+      enemy.state = 'WINDUP';
+      enemy.timer = 0.85; // 공격 예비 동작 (막기 타이밍 예고)
+      enemy.hitRegistered = false;
+    }
+  } else if (enemy.state === 'WINDUP') {
+    if (enemy.timer <= 0) {
+      enemy.state = 'ATTACK';
+      enemy.timer = 0.35;
+    }
+  } else if (enemy.state === 'ATTACK') {
+    if (!enemy.hitRegistered && distToPlayer <= 105) {
+      enemy.hitRegistered = true;
+      triggerPlayerHit(20);
+    }
+    if (enemy.timer <= 0) {
+      enemy.state = 'IDLE';
+      enemy.timer = 1.8;
+    }
+  } else if (enemy.state === 'HIT') {
+    if (enemy.timer <= 0) {
+      enemy.state = 'IDLE';
+      enemy.timer = 1.2;
+    }
+  }
+
+  // Update Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    let p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z += p.vz * dt;
+    p.vy -= 500 * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  // Smooth Camera Follow
+  const targetCamX = player.x * 0.6;
+  const targetCamZ = player.z * 0.5 - 380;
+  camera.x += (targetCamX - camera.x) * 5 * dt;
+  camera.z += (targetCamZ - camera.z) * 5 * dt;
+
+  updateHUD();
+}
+
+function updateHUD() {
+  elHpFill.style.width = `${(player.hp / player.maxHp) * 100}%`;
+  elHpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
+  elSpFill.style.width = `${(player.sp / player.maxSp) * 100}%`;
+  elSpText.textContent = `${Math.floor(player.sp)} / ${player.maxSp}`;
+
+  const stateNames = {
+    IDLE: '대기 (IDLE)',
+    WALK: '걷기 (WALK)',
+    RUN: '달리기 (RUN - 더블탭)',
+    CROUCH_PREP: '무릎 굽히기 (점프 준비)',
+    JUMP: '점프 (상승)',
+    FALL: '낙하 (하강)',
+    CROUCH_LAND: '무릎 굽히기 (착지)',
+    LIGHT_ATK: `지상 약공격 (${player.comboStep}타)`,
+    HEAVY_ATK: '지상 강공격',
+    JUMP_LIGHT_ATK: '점프 약공격',
+    JUMP_HEAVY_ATK: '점프 강공격',
+    GUARD: '막기 (가드 유지)',
+    GUARD_SUCCESS: '막기 성공 (패링! 반격 대기)',
+    COUNTER: '반격 (COUNTER)',
+    HIT: '피격 (경직)',
+    ULTIMATE: '필살기 (ULTIMATE)'
+  };
+
+  elFsmState.textContent = stateNames[player.state] || player.state;
+  elFsmDetail.textContent = `조준(록온): ${player.lockOn ? 'ON (타겟 주시)' : 'OFF'} | ${player.isGrounded ? '지상' : '공중'}`;
+
+  elEnemyHpFill.style.width = `${(enemy.hp / enemy.maxHp) * 100}%`;
+  const enemyStateMap = { IDLE: '추적/대기', WINDUP: '⚠️ 공격 준비!', ATTACK: '💥 공격 중!', HIT: '경직' };
+  elEnemyState.textContent = enemyStateMap[enemy.state];
+}
+
+// Render Loop
+function drawGridFloor() {
+  ctx.strokeStyle = '#21262d';
+  ctx.lineWidth = 1;
+  const size = 300, step = 50;
+
+  for (let x = -size; x <= size; x += step) {
+    let p1 = project3D(x, 0, -size);
+    let p2 = project3D(x, 0, size);
+    if (p1 && p2) {
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    }
+  }
+  for (let z = -size; z <= size; z += step) {
+    let p1 = project3D(-size, 0, z);
+    let p2 = project3D(size, 0, z);
+    if (p1 && p2) {
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    }
+  }
+}
+
+function drawCharacter() {
+  // Shadow
+  let shadowP = project3D(player.x, 0, player.z);
+  if (shadowP) {
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(shadowP.x, shadowP.y, 24 * shadowP.scale, 12 * shadowP.scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Procedural Animation Offsets based on FSM State
+  let squatOffset = 0;
+  let leanPitch = 0;
+  let bodyColor = '#2f81f7';
+  let weaponExtend = 0;
+  let shieldActive = false;
+
+  if (player.state === 'CROUCH_PREP' || player.state === 'CROUCH_LAND') {
+    squatOffset = -14; // 무릎 굽히기 표현
+  } else if (player.state === 'WALK') {
+    squatOffset = Math.abs(Math.sin(player.animTime * 10)) * 4;
+  } else if (player.state === 'RUN') {
+    squatOffset = Math.abs(Math.sin(player.animTime * 18)) * 7;
+    bodyColor = '#58a6ff';
+  } else if (player.state === 'LIGHT_ATK' || player.state === 'JUMP_LIGHT_ATK') {
+    weaponExtend = 35;
+    bodyColor = '#ffa657';
+  } else if (player.state === 'HEAVY_ATK' || player.state === 'JUMP_HEAVY_ATK') {
+    weaponExtend = 50;
+    bodyColor = '#f0883e';
+  } else if (player.state === 'GUARD') {
+    shieldActive = true;
+    bodyColor = '#d29922';
+  } else if (player.state === 'GUARD_SUCCESS') {
+    shieldActive = true;
+    bodyColor = '#79c0ff';
+  } else if (player.state === 'COUNTER') {
+    weaponExtend = 55;
+    bodyColor = '#3fb950';
+  } else if (player.state === 'HIT') {
+    bodyColor = '#f85149';
+  } else if (player.state === 'ULTIMATE') {
+    weaponExtend = 70;
+    bodyColor = '#d2a8ff';
+  }
+
+  const baseH = 44 + squatOffset;
+  const legH = 22 + squatOffset * 0.7;
+
+  // Legs
+  draw3DBox(player.x, player.y + legH / 2, player.z, 22, legH, 16, player.yaw, '#1f2428');
+  // Torso
+  draw3DBox(player.x, player.y + legH + 16, player.z, 28, 32, 18, player.yaw, bodyColor);
+  // Head
+  draw3DBox(player.x, player.y + legH + 40, player.z, 18, 18, 18, player.yaw, '#e6edf3');
+
+  // Sword / Weapon
+  const wx = player.x + Math.sin(player.yaw) * (22 + weaponExtend);
+  const wz = player.z + Math.cos(player.yaw) * (22 + weaponExtend);
+  draw3DBox(wx, player.y + legH + 18, wz, 8, 8, 36 + weaponExtend, player.yaw, '#c9d1d9');
+
+  // Shield when Guarding
+  if (shieldActive) {
+    const sx = player.x + Math.sin(player.yaw) * 24;
+    const sz = player.z + Math.cos(player.yaw) * 24;
+    draw3DBox(sx, player.y + legH + 18, sz, 34, 38, 6, player.yaw, 'rgba(88, 166, 255, 0.75)', '#fff');
+  }
+}
+
+function drawEnemy() {
+  let shadowP = project3D(enemy.x, 0, enemy.z);
+  if (shadowP) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.beginPath();
+    ctx.ellipse(shadowP.x, shadowP.y, 34 * shadowP.scale, 16 * shadowP.scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  let color = '#8957e5';
+  if (enemy.state === 'WINDUP') color = '#f85149'; // 공격 예고 점멸
+  if (enemy.state === 'ATTACK') color = '#ff7b72';
+  if (enemy.state === 'HIT') color = '#ffffff';
+
+  draw3DBox(enemy.x, enemy.y + 42, enemy.z, 46, 84, 38, enemy.yaw, color);
+  draw3DBox(enemy.x, enemy.y + 92, enemy.z, 26, 22, 26, enemy.yaw, '#30363d');
+
+  // Lock-on Reticle
+  if (player.lockOn) {
+    let lockP = project3D(enemy.x, enemy.y + 55, enemy.z);
+    if (lockP) {
+      ctx.strokeStyle = '#f85149';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(lockP.x, lockP.y, 26 * lockP.scale, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawParticles() {
+  particles.forEach(p => {
+    let proj = project3D(p.x, p.y, p.z);
+    if (proj) {
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(proj.x, proj.y, 4 * proj.scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  update(dt);
+
+  ctx.fillStyle = '#0d1117';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  drawGridFloor();
+
+  // Depth sort Player and Enemy
+  if (player.z > enemy.z) {
+    drawCharacter();
+    drawEnemy();
+  } else {
+    drawEnemy();
+    drawCharacter();
+  }
+
+  drawParticles();
+  requestAnimationFrame(loop);
+}
+
+addLog('3D 액션 FSM 프로토타입이 로드되었습니다.', '#58a6ff');
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

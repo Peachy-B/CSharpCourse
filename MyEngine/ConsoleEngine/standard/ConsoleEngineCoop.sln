@@ -25,6 +25,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PixelView", "PixelView\Pixe
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConsoleMaze3D", "ConsoleMaze3D\ConsoleMaze3D.csproj", "{42FBDBCA-2624-2B93-6FAE-214A09012D43}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Console3DAction", "Console3DAction\Console3DAction.csproj", "{FCC667E4-EA1D-7DDA-CDAD-F6989CA63287}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -167,6 +169,18 @@ Global
 		{42FBDBCA-2624-2B93-6FAE-214A09012D43}.Release|x64.Build.0 = Release|Any CPU
 		{42FBDBCA-2624-2B93-6FAE-214A09012D43}.Release|x86.ActiveCfg = Release|Any CPU
 		{42FBDBCA-2624-2B93-6FAE-214A09012D43}.Release|x86.Build.0 = Release|Any CPU
+		{FCC667E4-EA1D-7DDA-CDAD-F6989CA63287}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FCC667E4-EA1D-7DDA-CDAD-F6989CA63287}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FCC667E4-EA1D-7DDA-CDAD-F6989CA63287}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{FCC667E4-EA1D-7DDA-CDAD-F6989CA63287}.Debug|x64.Build.0 = Debug|Any CPU
+		{FCC667E4-EA1D-7DDA-CDAD-F6989CA63287}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{FCC667E4-EA1D-7DDA-CDAD-F6989CA63287}.Debug|x86.Build.0 = Debug|Any CPU
+		{FCC667E4-EA1D-7DDA-CDAD-F6989CA63287}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FCC667E4-EA1D-7DDA-CDAD-F6989CA63287}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FCC667E4-EA1D-7DDA-CDAD-F6989CA63287}.Release|x64.ActiveCfg = Release|Any CPU
+		{FCC667E4-EA1D-7DDA-CDAD-F6989CA63287}.Release|x64.Build.0 = Release|Any CPU
+		{FCC667E4-EA1D-7DDA-CDAD-F6989CA63287}.Release|x86.ActiveCfg = Release|Any CPU
+		{FCC667E4-EA1D-7DDA-CDAD-F6989CA63287}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

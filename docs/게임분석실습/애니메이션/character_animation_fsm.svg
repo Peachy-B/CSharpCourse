@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1560 1120" width="1560" height="1120">
+  <defs>
+    <style>
+      .bg { fill: #0f172a; }
+      .title { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 26px; font-weight: bold; fill: #f8fafc; }
+      .subtitle { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 14px; fill: #94a3b8; }
+      .group-title { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 16px; font-weight: bold; }
+      .node-title { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 14px; font-weight: bold; fill: #ffffff; text-anchor: middle; }
+      .node-sub { font-family: 'Consolas', 'Courier New', monospace; font-size: 11px; fill: #e2e8f0; text-anchor: middle; }
+      .edge-label { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 11.5px; font-weight: bold; fill: #cbd5e1; text-anchor: middle; }
+      .edge-bg { fill: #0f172a; opacity: 0.88; }
+      .legend-text { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 13px; fill: #cbd5e1; }
+    </style>
+
+    <!-- Arrow Markers -->
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#94a3b8" />
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38bdf8" />
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#34d399" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#fbbf24" />
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#c084fc" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#f87171" />
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1560" height="1120" class="bg" />
+
+  <!-- Header -->
+  <text x="40" y="48" class="title">게임 캐릭터 애니메이션 상태 머신 (FSM) 구조도</text>
+  <text x="40" y="74" class="subtitle">조작키: 이동(방향키) | 조준(Z 유지) | 강공격(X) | 약공격(C) | 점프(V) | 막기(X+C) | 필살기(Z 유지 + X+C)</text>
+
+  <!-- Key Legend Box -->
+  <rect x="1030" y="25" width="490" height="60" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5" />
+  <text x="1050" y="50" class="legend-text" fill="#fbbf24" font-weight="bold">입력 우선순위:</text>
+  <text x="1150" y="50" class="legend-text">1. Z(홀드)+X+C (필살기)  →  2. X+C (막기)  →  3. X / C (강/약공격)</text>
+  <text x="1050" y="72" class="legend-text" fill="#94a3b8">※ 점선은 모션 종료/자동 복귀 또는 Any State(피격) 전이를 의미합니다.</text>
+
+  <!-- ==================== GROUP CONTAINERS ==================== -->
+
+  <!-- 1. Locomotion (기본 이동) -->
+  <rect x="40" y="110" width="460" height="430" rx="14" fill="#1e293b" fill-opacity="0.55" stroke="#38bdf8" stroke-width="2" />
+  <text x="60" y="140" class="group-title" fill="#38bdf8">1. Locomotion (기본 이동 및 자세)</text>
+
+  <!-- 2. Airborne (공중 상태) -->
+  <rect x="530" y="110" width="990" height="430" rx="14" fill="#1e293b" fill-opacity="0.55" stroke="#34d399" stroke-width="2" />
+  <text x="550" y="140" class="group-title" fill="#34d399">2. Airborne (점프 · 낙하 · 공중 공격 · 착지)</text>
+
+  <!-- 3. Combat - Offense (공격 및 조준) -->
+  <rect x="40" y="570" width="670" height="390" rx="14" fill="#1e293b" fill-opacity="0.55" stroke="#fbbf24" stroke-width="2" />
+  <text x="60" y="600" class="group-title" fill="#fbbf24">3. Combat - Offense (지상 공격 · 조준 · 필살기)</text>
+
+  <!-- 4. Combat - Defense (방어 및 반격) -->
+  <rect x="740" y="570" width="780" height="390" rx="14" fill="#1e293b" fill-opacity="0.55" stroke="#c084fc" stroke-width="2" />
+  <text x="760" y="600" class="group-title" fill="#c084fc">4. Combat - Defense (막기 · 가드 브레이크 · 반격)</text>
+
+  <!-- 5. Any State / Hit (피격 상태) -->
+  <rect x="40" y="985" width="1480" height="105" rx="14" fill="#450a0a" fill-opacity="0.45" stroke="#f87171" stroke-width="2" />
+  <text x="60" y="1015" class="group-title" fill="#f87171">5. Any State (전역 인터럽트 - 피격)</text>
+
+
+  <!-- ==================== EDGES (CONNECTIONS) ==================== -->
+
+  <!-- Locomotion Internal Edges -->
+  <!-- Idle <-> Walk -->
+  <path d="M 190 215 L 315 215" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-blue)" />
+  <rect x="215" y="195" width="75" height="18" rx="4" class="edge-bg" />
+  <text x="252" y="208" class="edge-label">방향키 입력</text>
+
+  <path d="M 315 235 L 190 235" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arrow-gray)" />
+  <rect x="215" y="240" width="75" height="18" rx="4" class="edge-bg" />
+  <text x="252" y="253" class="edge-label">방향키 뗌</text>
+
+  <!-- Idle -> Run -->
+  <path d="M 130 265 L 130 390" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-blue)" />
+  <rect x="72" y="315" width="115" height="18" rx="4" class="edge-bg" />
+  <text x="130" y="328" class="edge-label">방향키 두 번(더블탭)</text>
+
+  <!-- Walk -> Run -->
+  <path d="M 355 265 L 200 395" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-blue)" />
+  <rect x="235" y="320" width="90" height="18" rx="4" class="edge-bg" />
+  <text x="280" y="333" class="edge-label">방향키 더블탭</text>
+
+  <!-- Run -> Idle -->
+  <path d="M 95 390 L 95 265" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arrow-gray)" />
+  <rect x="52" y="282" width="75" height="18" rx="4" class="edge-bg" />
+  <text x="90" y="295" class="edge-label">방향키 뗌</text>
+
+  <!-- Locomotion -> Airborne Edges -->
+  <!-- Idle/Walk -> Crouch_Jump -->
+  <path d="M 465 225 L 575 225" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-green)" />
+  <rect x="488" y="205" width="66" height="18" rx="4" class="edge-bg" />
+  <text x="521" y="218" class="edge-label">V (점프)</text>
+
+  <!-- Run -> Crouch_DashJump -->
+  <path d="M 215 430 L 575 430" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-green)" />
+  <rect x="360" y="410" width="95" height="18" rx="4" class="edge-bg" />
+  <text x="407" y="423" class="edge-label">달리기 중 V</text>
+
+  <!-- Airborne Internal Edges -->
+  <!-- Crouch_Jump -> Jump_Normal -->
+  <path d="M 735 225 L 815 225" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-green)" />
+  <text x="775" y="213" class="edge-label">선딜 종료</text>
+
+  <!-- Crouch_DashJump -> Jump_Dash -->
+  <path d="M 735 430 L 815 430" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-green)" />
+  <text x="775" y="418" class="edge-label">선딜 종료</text>
+
+  <!-- Jump_Normal -> Fall -->
+  <path d="M 965 245 L 1060 305" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-green)" />
+  <text x="1028" y="262" class="edge-label">최고점/하강</text>
+
+  <!-- Jump_Dash -> Fall -->
+  <path d="M 965 410 L 1060 350" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-green)" />
+  <text x="1028" y="395" class="edge-label">최고점/하강</text>
+
+  <!-- Fall -> Jump_Attack_Weak -->
+  <path d="M 1195 305 L 1300 225" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrow-amber)" />
+  <text x="1235" y="250" class="edge-label">공중 C</text>
+
+  <!-- Fall -> Jump_Attack_Strong -->
+  <path d="M 1210 330 L 1300 330" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrow-amber)" />
+  <text x="1255" y="318" class="edge-label">공중 X</text>
+
+  <!-- Jump_Attacks -> Fall / Land -->
+  <path d="M 1300 245 L 1210 315" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrow-gray)" />
+  <path d="M 1380 365 L 1380 420" stroke="#34d399" stroke-width="1.8" stroke-dasharray="4,4" marker-end="url(#arrow-green)" />
+  <text x="1425" y="396" class="edge-label">모션종료/착지</text>
+
+  <!-- Fall -> Land_Crouch -->
+  <path d="M 1170 365 L 1295 445" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-green)" />
+  <text x="1210" y="420" class="edge-label">바닥 착지</text>
+
+  <!-- Land_Crouch -> Idle (Return loop) -->
+  <path d="M 1380 495 L 1380 520 L 110 520 L 110 265" stroke="#34d399" stroke-width="1.8" stroke-dasharray="5,4" fill="none" marker-end="url(#arrow-green)" />
+  <rect x="700" y="510" width="160" height="18" rx="4" class="edge-bg" />
+  <text x="780" y="523" class="edge-label">착지 후딜레이 종료 → 대기(Idle)</text>
+
+  <!-- Locomotion -> Combat Offense Edges -->
+  <!-- Idle -> Attack_Weak -->
+  <path d="M 110 265 L 110 645" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrow-amber)" />
+  <rect x="75" y="550" width="70" height="18" rx="4" class="edge-bg" />
+  <text x="110" y="563" class="edge-label">C (약공격)</text>
+
+  <!-- Idle -> Attack_Strong -->
+  <path d="M 150 265 L 285 645" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrow-amber)" />
+  <rect x="185" y="550" width="70" height="18" rx="4" class="edge-bg" />
+  <text x="220" y="563" class="edge-label">X (강공격)</text>
+
+  <!-- Idle/Walk -> Aim -->
+  <path d="M 380 265 L 495 645" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrow-amber)" />
+  <rect x="405" y="550" width="85" height="18" rx="4" class="edge-bg" />
+  <text x="447" y="563" class="edge-label">Z (홀드/유지)</text>
+
+  <!-- Aim -> Ultimate -->
+  <path d="M 525 715 L 525 830" stroke="#fbbf24" stroke-width="2.2" marker-end="url(#arrow-amber)" />
+  <rect x="460" y="762" width="130" height="18" rx="4" class="edge-bg" />
+  <text x="525" y="775" class="edge-label">Z 유지 중 X+C 입력</text>
+
+  <!-- Aim -> Idle/Walk (Release Z) -->
+  <path d="M 565 645 L 420 265" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="4,4" marker-end="url(#arrow-gray)" />
+  <text x="530" y="563" class="edge-label">Z 뗌 (복귀)</text>
+
+  <!-- Offense -> Idle Return Note -->
+  <path d="M 120 715 L 120 770 L 315 770 L 315 715" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,4" fill="none" />
+  <path d="M 215 770 L 215 835" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrow-gray)" />
+  <path d="M 435 865 L 310 865" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrow-gray)" />
+
+  <!-- Locomotion -> Combat Defense Edges -->
+  <!-- Idle/Walk -> Guard_Loop -->
+  <path d="M 440 265 L 840 645" stroke="#c084fc" stroke-width="2" marker-end="url(#arrow-purple)" />
+  <rect x="615" y="550" width="95" height="18" rx="4" class="edge-bg" />
+  <text x="662" y="563" class="edge-label">X+C (막기 유지)</text>
+
+  <!-- Guard_Loop -> Guard_Success -->
+  <path d="M 960 670 L 1085 670" stroke="#c084fc" stroke-width="2" marker-end="url(#arrow-purple)" />
+  <text x="1022" y="655" class="edge-label">피격 &amp; 게이지&gt;0</text>
+
+  <!-- Guard_Loop -> Guard_Break -->
+  <path d="M 870 715 L 870 830" stroke="#f87171" stroke-width="2" marker-end="url(#arrow-red)" />
+  <text x="928" y="775" class="edge-label">피격 &amp; 게이지=0</text>
+
+  <!-- Guard_Success -> Counter_Attack -->
+  <path d="M 1255 670 L 1345 670" stroke="#c084fc" stroke-width="2.2" marker-end="url(#arrow-purple)" />
+  <text x="1300" y="655" class="edge-label">X 또는 C</text>
+
+  <!-- Guard_Success -> Guard_Loop / Idle -->
+  <path d="M 1170 715 L 1170 760 L 910 760 L 910 715" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,4" fill="none" marker-end="url(#arrow-gray)" />
+  <text x="1045" y="752" class="edge-label">경직 종료 (입력 없음)</text>
+
+  <!-- Guard_Loop -> Return Idle -->
+  <path d="M 800 715 L 800 770 L 680 770 L 680 835" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,4" fill="none" marker-end="url(#arrow-gray)" />
+  <text x="740" y="762" class="edge-label">X 또는 C 뗌</text>
+
+  <!-- Counter_Attack -> Return Idle -->
+  <path d="M 1420 715 L 1420 865 L 1255 865" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,4" fill="none" marker-end="url(#arrow-gray)" />
+  <text x="1345" y="855" class="edge-label">모션 종료</text>
+
+  <!-- Guard_Break -> Hit (Any State) -->
+  <path d="M 870 900 L 870 1010" stroke="#f87171" stroke-width="2.2" marker-end="url(#arrow-red)" />
+  <rect x="815" y="942" width="110" height="18" rx="4" class="edge-bg" />
+  <text x="870" y="955" class="edge-label">가드 브레이크 연계</text>
+
+  <!-- Any State -> Hit -->
+  <path d="M 270 1045 L 430 1045" stroke="#f87171" stroke-width="2.2" marker-end="url(#arrow-red)" />
+  <text x="350" y="1035" class="edge-label">피격 판정 발생</text>
+
+  <!-- Hit -> Return Idle -->
+  <path d="M 630 1045 L 1100 1045" stroke="#94a3b8" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#arrow-gray)" />
+  <text x="865" y="1035" class="edge-label">피격 경직(Hitstun) 종료 후 기본 상태로 복귀</text>
+
+
+  <!-- ==================== NODES (STATES) ==================== -->
+
+  <!-- 1. Locomotion Nodes -->
+  <!-- Idle -->
+  <rect x="65" y="190" width="125" height="75" rx="10" fill="#0284c7" stroke="#7dd3fc" stroke-width="2.5" />
+  <text x="127" y="222" class="node-title">대기 (Idle)</text>
+  <text x="127" y="244" class="node-sub">[기본 시작 상태]</text>
+
+  <!-- Walk -->
+  <rect x="315" y="190" width="150" height="75" rx="10" fill="#0369a1" stroke="#38bdf8" stroke-width="2" />
+  <text x="390" y="222" class="node-title">걷기 (Walk)</text>
+  <text x="390" y="244" class="node-sub">방향키 입력 유지</text>
+
+  <!-- Run -->
+  <rect x="65" y="390" width="150" height="75" rx="10" fill="#0369a1" stroke="#38bdf8" stroke-width="2" />
+  <text x="140" y="422" class="node-title">달리기 (Run)</text>
+  <text x="140" y="444" class="node-sub">방향키 더블탭 유지</text>
+
+
+  <!-- 2. Airborne Nodes -->
+  <!-- Crouch_Jump -->
+  <rect x="575" y="190" width="160" height="75" rx="10" fill="#047857" stroke="#34d399" stroke-width="2" />
+  <text x="655" y="220" class="node-title">점프_준비</text>
+  <text x="655" y="240" class="node-sub">무릎굽히기 (선딜)</text>
+
+  <!-- Crouch_DashJump -->
+  <rect x="575" y="390" width="160" height="75" rx="10" fill="#047857" stroke="#34d399" stroke-width="2" />
+  <text x="655" y="420" class="node-title">대쉬점프_준비</text>
+  <text x="655" y="440" class="node-sub">무릎굽히기 (선딜)</text>
+
+  <!-- Jump_Normal -->
+  <rect x="815" y="190" width="150" height="75" rx="10" fill="#059669" stroke="#6ee7b7" stroke-width="2" />
+  <text x="890" y="222" class="node-title">일반점프</text>
+  <text x="890" y="244" class="node-sub">Jump_Normal</text>
+
+  <!-- Jump_Dash -->
+  <rect x="815" y="390" width="150" height="75" rx="10" fill="#059669" stroke="#6ee7b7" stroke-width="2" />
+  <text x="890" y="422" class="node-title">대쉬점프</text>
+  <text x="890" y="444" class="node-sub">Jump_Dash</text>
+
+  <!-- Fall -->
+  <rect x="1060" y="290" width="150" height="75" rx="10" fill="#059669" stroke="#6ee7b7" stroke-width="2" />
+  <text x="1135" y="322" class="node-title">낙하 (Fall)</text>
+  <text x="1135" y="344" class="node-sub">Y속도 &lt; 0</text>
+
+  <!-- Jump_Attack_Weak -->
+  <rect x="1300" y="180" width="175" height="65" rx="10" fill="#b45309" stroke="#fbbf24" stroke-width="2" />
+  <text x="1387" y="208" class="node-title">점프_약공격</text>
+  <text x="1387" y="228" class="node-sub">공중 C 입력</text>
+
+  <!-- Jump_Attack_Strong -->
+  <rect x="1300" y="295" width="175" height="65" rx="10" fill="#b45309" stroke="#fbbf24" stroke-width="2" />
+  <text x="1387" y="323" class="node-title">점프_강공격</text>
+  <text x="1387" y="343" class="node-sub">공중 X 입력</text>
+
+  <!-- Land_Crouch -->
+  <rect x="1295" y="420" width="180" height="75" rx="10" fill="#047857" stroke="#34d399" stroke-width="2" />
+  <text x="1385" y="450" class="node-title">착지_무릎굽히기</text>
+  <text x="1385" y="470" class="node-sub">Land_Crouch (후딜)</text>
+
+
+  <!-- 3. Combat - Offense Nodes -->
+  <!-- Attack_Weak -->
+  <rect x="65" y="645" width="140" height="70" rx="10" fill="#b45309" stroke="#fbbf24" stroke-width="2" />
+  <text x="135" y="675" class="node-title">약공격</text>
+  <text x="135" y="695" class="node-sub">Attack_Weak (C)</text>
+
+  <!-- Attack_Strong -->
+  <rect x="235" y="645" width="145" height="70" rx="10" fill="#b45309" stroke="#fbbf24" stroke-width="2" />
+  <text x="307" y="675" class="node-title">강공격</text>
+  <text x="307" y="695" class="node-sub">Attack_Strong (X)</text>
+
+  <!-- Aim -->
+  <rect x="435" y="645" width="195" height="70" rx="10" fill="#d97706" stroke="#fde68a" stroke-width="2" />
+  <text x="532" y="673" class="node-title">조준 / 조준_이동</text>
+  <text x="532" y="695" class="node-sub">Aim (Z 홀드 / 토글X)</text>
+
+  <!-- Ultimate -->
+  <rect x="435" y="830" width="195" height="70" rx="10" fill="#9a3412" stroke="#fdba74" stroke-width="2.5" />
+  <text x="532" y="858" class="node-title">필살기 (Ultimate)</text>
+  <text x="532" y="880" class="node-sub">Z 유지 + X+C 동시입력</text>
+
+  <!-- Return Node (Offense) -->
+  <rect x="130" y="835" width="180" height="55" rx="25" fill="#334155" stroke="#94a3b8" stroke-width="1.5" />
+  <text x="220" y="867" class="node-title" fill="#e2e8f0">모션 종료 → 대기 (Idle)</text>
+
+
+  <!-- 4. Combat - Defense Nodes -->
+  <!-- Guard_Loop -->
+  <rect x="780" y="645" width="180" height="70" rx="10" fill="#7e22ce" stroke="#d8b4fe" stroke-width="2" />
+  <text x="870" y="673" class="node-title">막기_대기 (Guard)</text>
+  <text x="870" y="695" class="node-sub">X+C 유지 &amp; 게이지 &gt; 0</text>
+
+  <!-- Guard_Success -->
+  <rect x="1085" y="645" width="170" height="70" rx="10" fill="#6b21a8" stroke="#c084fc" stroke-width="2" />
+  <text x="1170" y="673" class="node-title">막기_성공</text>
+  <text x="1170" y="695" class="node-sub">Guard_Success</text>
+
+  <!-- Counter_Attack -->
+  <rect x="1345" y="645" width="150" height="70" rx="10" fill="#581c87" stroke="#f0abfc" stroke-width="2.5" />
+  <text x="1420" y="673" class="node-title">반격 (Counter)</text>
+  <text x="1420" y="695" class="node-sub">타이밍 무관 X/C 입력</text>
+
+  <!-- Guard_Break -->
+  <rect x="780" y="830" width="180" height="70" rx="10" fill="#991b1b" stroke="#fca5a5" stroke-width="2" />
+  <text x="870" y="858" class="node-title">막기_실패 (Break)</text>
+  <text x="870" y="880" class="node-sub">가드 게이지 고갈</text>
+
+  <!-- Return Node (Defense) -->
+  <rect x="1075" y="835" width="180" height="55" rx="25" fill="#334155" stroke="#94a3b8" stroke-width="1.5" />
+  <text x="1165" y="867" class="node-title" fill="#e2e8f0">종료/해제 → 대기 (Idle)</text>
+
+
+  <!-- 5. Any State / Hit Nodes -->
+  <!-- Any State -->
+  <rect x="90" y="1022" width="180" height="48" rx="8" fill="#7f1d1d" stroke="#f87171" stroke-width="2" />
+  <text x="180" y="1051" class="node-title">Any State (모든 상태)</text>
+
+  <!-- Hit -->
+  <rect x="430" y="1018" width="200" height="54" rx="10" fill="#dc2626" stroke="#fecaca" stroke-width="2.5" />
+  <text x="530" y="1043" class="node-title">피격 (Hit)</text>
+  <text x="530" y="1061" class="node-sub">경직 발생 (가드 실패 포함)</text>
+
+  <!-- Return Idle from Hit -->
+  <rect x="1100" y="1022" width="180" height="48" rx="24" fill="#0284c7" stroke="#7dd3fc" stroke-width="2" />
+  <text x="1190" y="1051" class="node-title">대기 (Idle) 복귀</text>
+
+</svg>

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 420" width="820" height="420">
+  <defs>
+    <style>
+      .bg { fill: #0f172a; }
+      .title { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 20px; font-weight: bold; fill: #f8fafc; }
+      .sub { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 13px; fill: #94a3b8; }
+      .card { fill: #1e293b; stroke: #38bdf8; stroke-width: 2; rx: 8; }
+      .card-green { fill: #1e293b; stroke: #22c55e; stroke-width: 2; rx: 8; }
+      .card-amber { fill: #1e293b; stroke: #f59e0b; stroke-width: 2; rx: 8; }
+      .step-num { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 14px; font-weight: bold; fill: #38bdf8; }
+      .step-green { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 14px; font-weight: bold; fill: #4ade80; }
+      .step-amber { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 14px; font-weight: bold; fill: #fbbf24; }
+      .txt { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 12.5px; fill: #e2e8f0; }
+      .code { font-family: 'Consolas', 'Courier New', monospace; font-size: 12px; fill: #a5f3fc; }
+      .arrow { stroke: #94a3b8; stroke-width: 2.5; fill: none; }
+    </style>
+    <marker id="arrowHead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#94a3b8"/>
+    </marker>
+  </defs>
+
+  <rect width="820" height="420" class="bg"/>
+  <text x="30" y="38" class="title">알고리즘 ④ ANSI 이중 버퍼링 &amp; 화가 알고리즘 (Painter's Algorithm)</text>
+  <text x="30" y="60" class="sub">3D 깊이(Z) 정렬과 원근 투영 후, 커서 복귀 시퀀스(\x1b[H) 일괄 출력으로 화면 밀림 해결</text>
+
+  <!-- Step 1 -->
+  <rect x="30" y="82" width="230" height="190" class="card"/>
+  <text x="45" y="108" class="step-num">STEP 1. Z축 깊이 내림차순 정렬</text>
+  <text x="45" y="130" class="txt">멀리 있는 객체(큰 Z)를 먼저</text>
+  <text x="45" y="148" class="txt">그려 앞쪽 객체가 덮어쓰도록 함</text>
+  <rect x="45" y="164" width="200" height="92" rx="6" fill="#020617" stroke="#334155"/>
+  <text x="55" y="185" class="code">1순위: 적 A (Z = 8.0) [원경]</text>
+  <text x="55" y="206" class="code">2순위: 플레이어 (Z = 5.0)</text>
+  <text x="55" y="227" class="code">3순위: 적 B (Z = 2.0) [근경]</text>
+  <text x="55" y="248" class="txt" style="fill:#94a3b8;">시간 복잡도: O(N log N)</text>
+
+  <line x1="260" y1="177" x2="292" y2="177" class="arrow" marker-end="url(#arrowHead)"/>
+
+  <!-- Step 2 -->
+  <rect x="295" y="82" width="230" height="190" class="card-amber"/>
+  <text x="310" y="108" class="step-amber">STEP 2. 3D -&gt; 2D 원근 투영</text>
+  <text x="310" y="130" class="txt">3D 좌표 (X, Y, Z)를 콘솔 화면</text>
+  <text x="310" y="148" class="txt">2D 격자 좌표로 변환해 버퍼 기록</text>
+  <rect x="310" y="164" width="200" height="92" rx="6" fill="#020617" stroke="#334155"/>
+  <text x="320" y="186" class="code">screenX = (int)pos.X</text>
+  <text x="320" y="208" class="code">screenY = BaseY - pos.Z</text>
+  <text x="320" y="226" class="code">          - pos.Y - Height</text>
+  <text x="320" y="248" class="txt" style="fill:#fbbf24;">바닥 그림자("___") 동시 투영</text>
+
+  <line x1="525" y1="177" x2="557" y2="177" class="arrow" marker-end="url(#arrowHead)"/>
+
+  <!-- Step 3 -->
+  <rect x="560" y="82" width="230" height="190" class="card-green"/>
+  <text x="575" y="108" class="step-green">STEP 3. ANSI 일괄 출력</text>
+  <text x="575" y="130" class="txt">Console.Clear() 대신 커서를</text>
+  <text x="575" y="148" class="txt">(0,0)으로 복귀시켜 덮어씀</text>
+  <rect x="575" y="164" width="200" height="92" rx="6" fill="#020617" stroke="#334155"/>
+  <text x="585" y="186" class="code">sb.Append("\x1b[H");</text>
+  <text x="585" y="207" class="code">// 전체 버퍼 문자열 조립</text>
+  <text x="585" y="228" class="code">Console.Write(sb.ToString());</text>
+  <text x="585" y="248" class="txt" style="fill:#4ade80;">시간 복잡도: O(W x H)</text>
+
+  <!-- Bottom Comparison -->
+  <rect x="30" y="292" width="760" height="105" rx="8" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+  <text x="48" y="318" class="step-num" style="fill:#f8fafc;">기존 방식 vs 개선된 ANSI 더블 버퍼 파이프라인 비교</text>
+  <text x="48" y="344" class="txt" style="fill:#f87171;">[기존] 매 프레임 Console.Clear() + 다중 Console.Write() -&gt; 화면 깜빡임 및 스크롤 밀림 발생</text>
+  <text x="48" y="368" class="txt" style="fill:#4ade80;">[개선] 2차원 버퍼 조합 후 "\x1b[H" + 단일 Console.Write() -&gt; 60FPS 환경에서도 잔상/밀림 없는 안정적 출력</text>
+  <text x="48" y="388" class="txt" style="fill:#94a3b8;">* ANSI 미지원 구형 콘솔 환경에서는 Console.SetCursorPosition(0, 0) 폴백(Fallback)으로 자동 전환</text>
+</svg>

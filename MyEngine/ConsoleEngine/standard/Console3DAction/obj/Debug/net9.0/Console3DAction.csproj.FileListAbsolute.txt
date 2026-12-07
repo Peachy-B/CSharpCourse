@@ -1,0 +1,15 @@
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\bin\Debug\net9.0\Console3DAction.exe
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\bin\Debug\net9.0\Console3DAction.deps.json
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\bin\Debug\net9.0\Console3DAction.runtimeconfig.json
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\bin\Debug\net9.0\Console3DAction.dll
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\bin\Debug\net9.0\Console3DAction.pdb
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\obj\Debug\net9.0\Console3DAction.GeneratedMSBuildEditorConfig.editorconfig
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\obj\Debug\net9.0\Console3DAction.AssemblyInfoInputs.cache
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\obj\Debug\net9.0\Console3DAction.AssemblyInfo.cs
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\obj\Debug\net9.0\Console3DAction.csproj.CoreCompileInputs.cache
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\obj\Debug\net9.0\Console3DAction.sourcelink.json
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\obj\Debug\net9.0\Console3DAction.dll
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\obj\Debug\net9.0\refint\Console3DAction.dll
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\obj\Debug\net9.0\Console3DAction.pdb
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\obj\Debug\net9.0\Console3DAction.genruntimeconfig.cache
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\Console3DAction\obj\Debug\net9.0\ref\Console3DAction.dll

@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>2D 애니메이션 방식 비교 플랫포머</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #1e1e2e;
+            color: #cdd6f4;
+            font-family: 'Malgun Gothic', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+        #ui-container {
+            margin-bottom: 15px;
+            text-align: center;
+            background: #313244;
+            padding: 15px 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        .btn-group {
+            margin: 10px 0;
+        }
+        button {
+            padding: 10px 20px;
+            margin: 0 5px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            border-radius: 5px;
+            background-color: #45475a;
+            color: #cdd6f4;
+            transition: all 0.2s;
+        }
+        button.active {
+            background-color: #89b4fa;
+            color: #11111b;
+            transform: scale(1.05);
+        }
+        #desc {
+            font-size: 14px;
+            color: #a6adc8;
+            margin-top: 8px;
+            min-height: 20px;
+        }
+        canvas {
+            background-color: #11111b;
+            border: 3px solid #45475a;
+            border-radius: 8px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+        }
+        .controls {
+            margin-top: 10px;
+            font-size: 13px;
+            color: #9399b2;
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui-container">
+    <h2 style="margin: 0 0 10px 0;">2D 애니메이션 방식 비교 플랫포머</h2>
+    <div class="btn-group">
+        <button id="btn-sprite" class="active" onclick="setAnimMode('SPRITE')">1. Sprite 방식 (프레임 교체)</button>
+        <button id="btn-tween" onclick="setAnimMode('TWEEN')">2. Tween 방식 (스쿼시 & 스트레치)</button>
+        <button id="btn-spine" onclick="setAnimMode('SPINE')">3. Spine 방식 (뼈대 계층 회전)</button>
+    </div>
+    <div id="desc">1. Sprite 방식: 미리 그려진 여러 장의 프레임(도트/일러스트)을 시간차로 교체합니다. (고전 게임 방식)</div>
+</div>
+
+<canvas id="gameCanvas" width="800" height="400"></canvas>
+<div class="controls">조작법: <b>방향키 (←, →)</b> 이동 | <b>스페이스바 (Space)</b> 점프 | <b>숫자 1, 2, 3</b> 애니메이션 모드 전환</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let currentMode = 'SPRITE';
+const descriptions = {
+    'SPRITE': '1. Sprite 방식: 미리 그려진 여러 장의 프레임(도트/일러스트)을 시간차로 교체합니다. (고전 게임 방식)',
+    'TWEEN': '2. Tween 방식: 단일 이미지의 크기(Scale), 기울기(Skew), 위치 값을 보간(Interpolation)하여 쫀득하게 변형합니다.',
+    'SPINE': '3. Spine(스켈레탈) 방식: 머리, 몸통, 팔, 다리 파츠를 뼈대(Bone) 계층으로 연결하고 각도만 회전시켜 부드럽게 움직입니다.'
+};
+
+function setAnimMode(mode) {
+    currentMode = mode;
+    document.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    document.getElementById('btn-' + mode.toLowerCase()).classList.add('active');
+    document.getElementById('desc').innerText = descriptions[mode];
+}
+
+const keys = {};
+window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.key === '1') setAnimMode('SPRITE');
+    if (e.key === '2') setAnimMode('TWEEN');
+    if (e.key === '3') setAnimMode('SPINE');
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+const platforms = [
+    { x: 0, y: 350, w: 800, h: 50 },
+    { x: 150, y: 260, w: 180, h: 20 },
+    { x: 450, y: 200, w: 200, h: 20 },
+    { x: 250, y: 120, w: 150, h: 20 }
+];
+
+const player = {
+    x: 100, y: 200, w: 36, h: 54,
+    vx: 0, vy: 0,
+    speed: 4.5,
+    jumpPower: -11,
+    gravity: 0.5,
+    grounded: false,
+    facing: 1,
+    state: 'IDLE',
+    animTimer: 0,
+    scaleX: 1, scaleY: 1, skewX: 0
+};
+
+const spriteFrames = {
+    IDLE: [
+        [
+            "  XXXX  ",
+            " XXXXXX ",
+            " XX  XX ",
+            " XXXXXX ",
+            "  XXXX  ",
+            " XXXXXX ",
+            " X XX X ",
+            "   XX   ",
+            "  X  X  ",
+            "  X  X  "
+        ],
+        [
+            "        ",
+            "  XXXX  ",
+            " XXXXXX ",
+            " XX  XX ",
+            " XXXXXX ",
+            " XXXXXX ",
+            " X XX X ",
+            "   XX   ",
+            "  X  X  ",
+            "  X  X  "
+        ]
+    ],
+    RUN: [
+        [
+            "  XXXX  ",
+            " XXXXXX ",
+            " XX  XX ",
+            " XXXXXX ",
+            "  XXXX  ",
+            " XXXXXX ",
+            "X  XX  X",
+            "   XX   ",
+            " X    X ",
+            "X      X"
+        ],
+        [
+            "        ",
+            "  XXXX  ",
+            " XXXXXX ",
+            " XX  XX ",
+            " XXXXXX ",
+            "  XXXX  ",
+            "  XXXX  ",
+            "   XX   ",
+            "   XX   ",
+            "  X  X  "
+        ],
+        [
+            "  XXXX  ",
+            " XXXXXX ",
+            " XX  XX ",
+            " XXXXXX ",
+            "  XXXX  ",
+            " XXXXXX ",
+            " X XX X ",
+            "   XX   ",
+            "  X  X  ",
+            "   XX   "
+        ]
+    ],
+    JUMP: [
+        [
+            "  XXXX  ",
+            " XXXXXX ",
+            " XX  XX ",
+            " XXXXXX ",
+            "X XXXX X",
+            " XXXXXX ",
+            "   XX   ",
+            "  X  X  ",
+            " X    X ",
+            "        "
+        ]
+    ]
+};
+
+function drawSprite(ctx, p) {
+    const frames = spriteFrames[p.state];
+    const frameSpeed = p.state === 'RUN' ? 0.15 : 0.05;
+    const frameIdx = Math.floor(p.animTimer * frameSpeed) % frames.length;
+    const currentGrid = frames[frameIdx];
+
+    const pixelW = p.w / 8;
+    const pixelH = p.h / 10;
+
+    ctx.fillStyle = '#f38ba8';
+    for (let r = 0; r < currentGrid.length; r++) {
+        for (let c = 0; c < currentGrid[r].length; c++) {
+            if (currentGrid[r][c] === 'X') {
+                ctx.fillRect(
+                    -p.w / 2 + c * pixelW, 
+                    -p.h + r * pixelH, 
+                    pixelW + 0.5, pixelH + 0.5
+                );
+            }
+        }
+    }
+    
+    ctx.fillStyle = '#fff';
+    ctx.font = '11px monospace';
+    ctx.fillText(`Frame: ${frameIdx}`, -22, -p.h - 8);
+}
+
+function drawTween(ctx, p) {
+    let targetScaleX = 1;
+    let targetScaleY = 1;
+    let targetSkew = 0;
+
+    if (p.state === 'IDLE') {
+        targetScaleY = 1 + Math.sin(p.animTimer * 0.1) * 0.06;
+        targetScaleX = 1 - Math.sin(p.animTimer * 0.1) * 0.04;
+    } else if (p.state === 'RUN') {
+        targetSkew = 0.2;
+        targetScaleY = 1 + Math.abs(Math.sin(p.animTimer * 0.25)) * 0.15;
+        targetScaleX = 1 - Math.abs(Math.sin(p.animTimer * 0.25)) * 0.1;
+    } else if (p.state === 'JUMP') {
+        if (p.vy < 0) {
+            targetScaleX = 0.75;
+            targetScaleY = 1.3;
+        } else {
+            targetScaleX = 1.15;
+            targetScaleY = 0.85;
+        }
+    }
+
+    p.scaleX += (targetScaleX - p.scaleX) * 0.2;
+    p.scaleY += (targetScaleY - p.scaleY) * 0.2;
+    p.skewX += (targetSkew - p.skewX) * 0.2;
+
+    ctx.save();
+    ctx.transform(p.scaleX, 0, p.skewX, p.scaleY, 0, 0);
+
+    ctx.fillStyle = '#a6e3a1';
+    ctx.beginPath();
+    ctx.roundRect(-p.w / 2, -p.h, p.w, p.h, 12);
+    ctx.fill();
+
+    ctx.fillStyle = '#11111b';
+    ctx.fillRect(4, -p.h + 14, 6, 8);
+    ctx.restore();
+}
+
+function drawSpine(ctx, p) {
+    let bodyY = 0;
+    let bodyAngle = 0;
+    let headAngle = 0;
+    let leftArmAngle = 0, rightArmAngle = 0;
+    let leftLegAngle = 0, rightLegAngle = 0;
+
+    if (p.state === 'IDLE') {
+        bodyY = Math.sin(p.animTimer * 0.1) * 2;
+        headAngle = Math.sin(p.animTimer * 0.1 - 0.5) * 0.08;
+        leftArmAngle = Math.sin(p.animTimer * 0.1) * 0.1;
+        rightArmAngle = -leftArmAngle;
+    } else if (p.state === 'RUN') {
+        const cycle = p.animTimer * 0.25;
+        bodyY = Math.abs(Math.sin(cycle)) * -4;
+        bodyAngle = 0.15;
+        headAngle = -0.1;
+        leftLegAngle = Math.sin(cycle) * 0.8;
+        rightLegAngle = -Math.sin(cycle) * 0.8;
+        leftArmAngle = -Math.sin(cycle) * 0.7;
+        rightArmAngle = Math.sin(cycle) * 0.7;
+    } else if (p.state === 'JUMP') {
+        bodyAngle = -0.1;
+        leftArmAngle = -2.2;
+        rightArmAngle = -1.8;
+        leftLegAngle = 0.4;
+        rightLegAngle = -0.5;
+    }
+
+    function drawBonePart(x, y, angle, w, h, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(-w / 2, 0, w, h, 4);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(0, -22 + bodyY);
+
+    drawBonePart(0, 0, rightLegAngle, 8, 22, '#585b70');
+    drawBonePart(0, -18, rightArmAngle, 7, 18, '#585b70');
+
+    ctx.save();
+    ctx.rotate(bodyAngle);
+    ctx.fillStyle = '#89b4fa';
+    ctx.beginPath();
+    ctx.roundRect(-9, -22, 18, 24, 6);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(0, -24);
+    ctx.rotate(headAngle);
+    ctx.fillStyle = '#b4befe';
+    ctx.beginPath();
+    ctx.arc(0, -8, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#11111b';
+    ctx.fillRect(3, -11, 4, 5);
+    ctx.restore();
+
+    drawBonePart(0, -18, leftArmAngle, 7, 18, '#74c7ec');
+    ctx.restore();
+
+    drawBonePart(0, 0, leftLegAngle, 8, 22, '#74c7ec');
+
+    ctx.restore();
+}
+
+function update() {
+    if (keys['ArrowLeft']) {
+        player.vx = -player.speed;
+        player.facing = -1;
+    } else if (keys['ArrowRight']) {
+        player.vx = player.speed;
+        player.facing = 1;
+    } else {
+        player.vx *= 0.8;
+        if (Math.abs(player.vx) < 0.1) player.vx = 0;
+    }
+
+    if (keys['Space'] && player.grounded) {
+        player.vy = player.jumpPower;
+        player.grounded = false;
+        player.scaleX = 0.7;
+        player.scaleY = 1.3;
+    }
+
+    player.vy += player.gravity;
+    player.x += player.vx;
+    player.y += player.vy;
+
+    if (player.x < player.w / 2) player.x = player.w / 2;
+    if (player.x > canvas.width - player.w / 2) player.x = canvas.width - player.w / 2;
+
+    let wasGrounded = player.grounded;
+    player.grounded = false;
+    for (let plat of platforms) {
+        if (player.vy >= 0 &&
+            player.x + player.w / 3 > plat.x &&
+            player.x - player.w / 3 < plat.x + plat.w &&
+            player.y >= plat.y &&
+            player.y - player.vy <= plat.y + 10) {
+            
+            player.y = plat.y;
+            player.vy = 0;
+            player.grounded = true;
+
+            if (!wasGrounded) {
+                player.scaleX = 1.35;
+                player.scaleY = 0.65;
+            }
+        }
+    }
+
+    if (!player.grounded) {
+        player.state = 'JUMP';
+    } else if (Math.abs(player.vx) > 0.5) {
+        player.state = 'RUN';
+    } else {
+        player.state = 'IDLE';
+    }
+
+    player.animTimer++;
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#45475a';
+    for (let plat of platforms) {
+        ctx.beginPath();
+        ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 4);
+        ctx.fill();
+    }
+
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.scale(player.facing, 1);
+
+    if (currentMode === 'SPRITE') {
+        drawSprite(ctx, player);
+    } else if (currentMode === 'TWEEN') {
+        drawTween(ctx, player);
+    } else if (currentMode === 'SPINE') {
+        drawSpine(ctx, player);
+    }
+
+    ctx.restore();
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>

@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("PlatGame")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c35ee0d68946b4fb3ed7b03b9b808e7cc1454b8a")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+483cad923a95f007b13b5823b2f7ed6336557c6f")]
 [assembly: System.Reflection.AssemblyProductAttribute("PlatGame")]
 [assembly: System.Reflection.AssemblyTitleAttribute("PlatGame")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

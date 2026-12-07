@@ -71,6 +71,18 @@ public class Screen
     {
         for (int i = 0; i < text.Length; i++) Draw(x + i, y, text[i], color, layer);
     }
+    /// <summary>스프라이트의 왼쪽 위를 (x, y)에 맞춰 그린다. 공백 칸은 건너뛴다(투명). (v0.10.0)</summary>
+    public void DrawSprite(int x, int y, Sprite sprite, ConsoleColor color = DefaultColor, int layer = 0)
+    {
+        for (int sy = 0; sy < sprite.Height; sy++)
+        {
+            for (int sx = 0; sx < sprite.Width; sx++)
+            {
+                char c = sprite[sx, sy];
+                if (c != ' ') Draw(x + sx, y + sy, c, color, layer);
+            }
+        }
+    }
 
     internal void Present()
     {

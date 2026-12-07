@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>야간 음식 배달원의 여정 - 4장면 연출 테스트</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    background-color: #0d1117;
+    color: #ffffff;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+
+  /* 메인 스테이지 (16:9 비율) */
+  #stage {
+    position: relative;
+    width: 900px;
+    max-width: 95vw;
+    height: 500px;
+    background: #161b22;
+    border: 2px solid #30363d;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+  }
+
+  /* 공통 장면 레이어 */
+  .scene {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.8s ease-in-out;
+    overflow: hidden;
+  }
+  .scene.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* =========================================
+     [연출 1] 암전 / 크로스 디졸브 오버레이
+     ========================================= */
+  #blackout-overlay {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 40;
+    transition: opacity 0.5s ease-in-out;
+  }
+  #blackout-overlay.active {
+    opacity: 1;
+  }
+
+  /* =========================================
+     [연출 2] 와이프 / 아이리스 전환 오버레이
+     ========================================= */
+  #wipe-overlay {
+    position: absolute;
+    inset: 0;
+    background: #1f6feb;
+    z-index: 45;
+    pointer-events: none;
+    transform: translateX(-100%);
+  }
+  #wipe-overlay.play {
+    animation: wipeEffect 0.9s cubic-bezier(0.77, 0, 0.175, 1) forwards;
+  }
+  @keyframes wipeEffect {
+    0% { transform: translateX(-100%); }
+    45% { transform: translateX(0%); }
+    55% { transform: translateX(0%); }
+    100% { transform: translateX(100%); }
+  }
+
+  /* 아이리스 마스크 효과 (장면 4 진입 시) */
+  .iris-open {
+    animation: irisIn 1.1s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  }
+  @keyframes irisIn {
+    0% { clip-path: circle(0% at 50% 50%); }
+    100% { clip-path: circle(100% at 50% 50%); }
+  }
+
+  /* =========================================
+     [연출 4] 패럴렉스 레이어 & 배경 변화
+     ========================================= */
+  .parallax-layer {
+    position: absolute;
+    inset: 0;
+    width: 200%;
+    height: 100%;
+    background-repeat: repeat-x;
+  }
+
+  /* 장면 1 배경: 저녁 식당 골목 */
+  #scene1 {
+    background: linear-gradient(180deg, #1b2845 0%, #274060 60%, #1c1f26 100%);
+  }
+  .shop-front {
+    position: absolute;
+    bottom: 80px;
+    left: 120px;
+    width: 260px;
+    height: 220px;
+    background: #2b2d42;
+    border: 3px solid #8d99ae;
+    border-radius: 6px 6px 0 0;
+  }
+  .shop-sign {
+    position: absolute;
+    top: 15px;
+    left: 20px;
+    right: 20px;
+    height: 45px;
+    background: #ff9f1c;
+    color: #111;
+    font-weight: bold;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    box-shadow: 0 0 15px rgba(255, 159, 28, 0.8);
+  }
+  .shop-window {
+    position: absolute;
+    bottom: 20px;
+    left: 25px;
+    width: 210px;
+    height: 110px;
+    background: #ffe8d6;
+    border-radius: 4px;
+    box-shadow: inset 0 0 20px rgba(255, 183, 3, 0.6);
+  }
+  .steam {
+    position: absolute;
+    bottom: 145px;
+    left: 210px;
+    font-size: 24px;
+    opacity: 0.7;
+    animation: riseSteam 2s infinite ease-in-out;
+  }
+  @keyframes riseSteam {
+    0% { transform: translateY(0) scale(0.9); opacity: 0.2; }
+    50% { opacity: 0.8; }
+    100% { transform: translateY(-25px) scale(1.2); opacity: 0; }
+  }
+
+  /* 장면 2 배경: 야간 도심 주행 (패럴렉스 스크롤) */
+  #scene2 {
+    background: linear-gradient(180deg, #0b132b 0%, #1c2541 65%, #111 100%);
+  }
+  .skyline-far {
+    bottom: 80px;
+    height: 240px;
+    background-image: radial-gradient(#ffd166 2px, transparent 2px),
+                      linear-gradient(90deg, #16213e 40px, transparent 40px, transparent 60px, #0f3460 60px, #0f3460 120px, transparent 120px);
+    background-size: 30px 40px, 160px 100%;
+    opacity: 0.6;
+    animation: scrollParallax 14s linear infinite;
+  }
+  .streetlights-near {
+    bottom: 80px;
+    height: 280px;
+    background-image: linear-gradient(90deg, transparent 180px, #4a4e69 180px, #4a4e69 186px, transparent 186px);
+    background-size: 220px 100%;
+    animation: scrollParallax 4s linear infinite;
+  }
+  .road-markings {
+    position: absolute;
+    bottom: 35px;
+    width: 200%;
+    height: 8px;
+    background-image: linear-gradient(90deg, #f8f9fa 50px, transparent 50px);
+    background-size: 120px 100%;
+    animation: scrollParallax 1.2s linear infinite;
+  }
+  @keyframes scrollParallax {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-50%); }
+  }
+
+  /* 장면 3 배경: 아파트 복도 이동 */
+  #scene3 {
+    background: linear-gradient(180deg, #2b2d42 0%, #3d405b 75%, #22223b 100%);
+  }
+  .hallway-doors {
+    bottom: 80px;
+    height: 260px;
+    background-image: linear-gradient(90deg, transparent 80px, #4f5d75 80px, #4f5d75 190px, transparent 190px);
+    background-size: 320px 100%;
+    animation: scrollParallax 7s linear infinite;
+  }
+  .hallway-light {
+    position: absolute;
+    top: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 180px;
+    height: 14px;
+    background: #f4f1de;
+    border-radius: 10px;
+    box-shadow: 0 15px 60px rgba(244, 241, 222, 0.5);
+  }
+
+  /* 장면 4 배경: 고객 현관문 앞 */
+  #scene4 {
+    background: linear-gradient(180deg, #232931 0%, #393e46 75%, #1e2022 100%);
+  }
+  .front-door {
+    position: absolute;
+    bottom: 80px;
+    right: 180px;
+    width: 160px;
+    height: 280px;
+    background: #4e598c;
+    border: 4px solid #2b2d42;
+    border-radius: 6px 6px 0 0;
+  }
+  .door-number {
+    position: absolute;
+    top: 40px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #f8f9fa;
+    color: #111;
+    padding: 4px 12px;
+    font-weight: bold;
+    border-radius: 4px;
+    font-size: 15px;
+  }
+  .door-mat {
+    position: absolute;
+    bottom: 72px;
+    right: 170px;
+    width: 180px;
+    height: 16px;
+    background: #bc6c25;
+    border-radius: 4px;
+  }
+  .food-bag {
+    position: absolute;
+    bottom: 86px;
+    right: 235px;
+    width: 44px;
+    height: 48px;
+    background: #f4a261;
+    border: 2px solid #e76f51;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+  }
+
+  /* 공통 바닥 지면 */
+  .ground {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: 80px;
+    background: #181a1f;
+    border-top: 3px solid #343a40;
+  }
+
+  /* =========================================
+     [연출 3] 캐릭터 애니메이션 (대기 / 주행 / 걷기)
+     ========================================= */
+  .character {
+    position: absolute;
+    bottom: 80px;
+    width: 70px;
+    height: 120px;
+    z-index: 15;
+  }
+  /* 헬멧 머리 */
+  .char-head {
+    position: absolute;
+    top: 0;
+    left: 15px;
+    width: 40px;
+    height: 40px;
+    background: #00b4d8;
+    border-radius: 50%;
+    border: 3px solid #fff;
+  }
+  .char-visor {
+    position: absolute;
+    top: 10px;
+    right: -2px;
+    width: 22px;
+    height: 14px;
+    background: #03045e;
+    border-radius: 4px;
+  }
+  /* 몸통 */
+  .char-body {
+    position: absolute;
+    top: 42px;
+    left: 18px;
+    width: 34px;
+    height: 46px;
+    background: #0077b6;
+    border-radius: 8px;
+  }
+  /* 보온 배달 가방 */
+  .char-bag {
+    position: absolute;
+    top: 38px;
+    left: -12px;
+    width: 28px;
+    height: 42px;
+    background: #ef233c;
+    border: 2px solid #fff;
+    border-radius: 5px;
+  }
+  /* 다리 */
+  .char-leg {
+    position: absolute;
+    top: 86px;
+    width: 12px;
+    height: 34px;
+    background: #2b2d42;
+    border-radius: 4px;
+    transform-origin: top center;
+  }
+  .leg-left { left: 20px; }
+  .leg-right { left: 38px; }
+
+  /* 상태 1: 대기 (Idle - 미세 호흡 바운스) */
+  .char-idle {
+    left: 280px;
+    animation: idleBreath 1.8s ease-in-out infinite;
+  }
+  @keyframes idleBreath {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+  }
+
+  /* 상태 2: 주행 (Ride / Run - 오토바이 진동 & 속도감) */
+  .char-ride {
+    left: 240px;
+    animation: rideBounce 0.35s ease-in-out infinite;
+  }
+  .scooter {
+    position: absolute;
+    bottom: -5px;
+    left: -25px;
+    width: 125px;
+    height: 42px;
+    background: #adb5bd;
+    border-radius: 14px 24px 8px 8px;
+    border: 2px solid #495057;
+  }
+  .wheel {
+    position: absolute;
+    bottom: -10px;
+    width: 28px;
+    height: 28px;
+    background: #111;
+    border: 4px dashed #6c757d;
+    border-radius: 50%;
+    animation: spinWheel 0.4s linear infinite;
+  }
+  .wheel-back { left: 6px; }
+  .wheel-front { right: 6px; }
+  @keyframes spinWheel {
+    100% { transform: rotate(360deg); }
+  }
+  @keyframes rideBounce {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50% { transform: translateY(-3px) rotate(-1deg); }
+  }
+
+  /* 상태 3: 걷기 (Walk - 다리 교차 & 이동) */
+  .char-walk {
+    left: 260px;
+    animation: walkBob 0.5s ease-in-out infinite;
+  }
+  .char-walk .leg-left {
+    animation: legSwingLeft 0.5s ease-in-out infinite;
+  }
+  .char-walk .leg-right {
+    animation: legSwingRight 0.5s ease-in-out infinite;
+  }
+  @keyframes walkBob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
+  }
+  @keyframes legSwingLeft {
+    0%, 100% { transform: rotate(-22deg); }
+    50% { transform: rotate(22deg); }
+  }
+  @keyframes legSwingRight {
+    0%, 100% { transform: rotate(22deg); }
+    50% { transform: rotate(-22deg); }
+  }
+
+  /* =========================================
+     강조 UI 연출 (트윈 애니메이션: Pop / Pulse / Slide)
+     ========================================= */
+  .tween-badge {
+    position: absolute;
+    top: 24px;
+    left: 24px;
+    background: rgba(13, 17, 23, 0.85);
+    border: 1px solid #58a6ff;
+    color: #58a6ff;
+    padding: 8px 16px;
+    border-radius: 20px;
+    font-size: 14px;
+    font-weight: bold;
+    z-index: 25;
+    opacity: 0;
+    transform: translateY(-20px) scale(0.9);
+    transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .tween-badge.show {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .highlight-callout {
+    position: absolute;
+    padding: 10px 18px;
+    background: #ff9f1c;
+    color: #111;
+    font-weight: 800;
+    font-size: 15px;
+    border-radius: 8px;
+    box-shadow: 0 8px 20px rgba(255, 159, 28, 0.45);
+    z-index: 25;
+    opacity: 0;
+    transform: scale(0.5);
+    transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.4s ease;
+  }
+  .highlight-callout.show {
+    opacity: 1;
+    transform: scale(1);
+    animation: pulseGlow 1.6s infinite ease-in-out 0.6s;
+  }
+  @keyframes pulseGlow {
+    0%, 100% { transform: scale(1); box-shadow: 0 8px 20px rgba(255, 159, 28, 0.45); }
+    50% { transform: scale(1.07); box-shadow: 0 12px 28px rgba(255, 159, 28, 0.85); }
+  }
+
+  /* =========================================
+     나레이션 UI 텍스트 박스 (타자기 / 물결 효과)
+     ========================================= */
+  #narration-box {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 88%;
+    min-height: 92px;
+    background: rgba(13, 17, 23, 0.9);
+    border: 1px solid #30363d;
+    border-left: 5px solid #ff9f1c;
+    border-radius: 8px;
+    padding: 16px 22px;
+    z-index: 30;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  }
+  #narration-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: #8b949e;
+  }
+  #effect-tag {
+    background: #21262d;
+    color: #79c0ff;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+  }
+  #narration-text {
+    font-size: 17px;
+    line-height: 1.5;
+    color: #f0f6fc;
+    min-height: 26px;
+  }
+
+  /* 타자기 커서 */
+  .cursor::after {
+    content: '▌';
+    color: #ff9f1c;
+    animation: blink 0.7s infinite;
+  }
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  /* 물결(Wave) 텍스트 애니메이션 */
+  .wave-char {
+    display: inline-block;
+    animation: textWave 1.4s ease-in-out infinite;
+  }
+  @keyframes textWave {
+    0%, 100% { transform: translateY(0); color: #f0f6fc; }
+    50% { transform: translateY(-5px); color: #ffd166; }
+  }
+
+  /* =========================================
+     하단 컨트롤 패널
+     ========================================= */
+  #controls {
+    margin-top: 18px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  button {
+    background: #21262d;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    padding: 10px 18px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  button:hover {
+    background: #30363d;
+    color: #ffffff;
+  }
+  button.active-btn {
+    background: #1f6feb;
+    border-color: #58a6ff;
+    color: #ffffff;
+  }
+  button#auto-btn {
+    background: #238636;
+    border-color: #2ea043;
+    color: #ffffff;
+  }
+  button#auto-btn:hover {
+    background: #2ea043;
+  }
+</style>
+</head>
+<body>
+
+  <div id="stage">
+    <!-- 전환 오버레이 -->
+    <div id="blackout-overlay"></div>
+    <div id="wipe-overlay"></div>
+
+    <!-- [장면 1] 출발 준비 (식당 앞) -->
+    <div id="scene1" class="scene active">
+      <div class="tween-badge show" id="badge1">SCENE 01 · 출발 준비 (암전/디졸브 & 대기 모션)</div>
+      <div class="shop-front">
+        <div class="shop-sign">따뜻한 심야식당</div>
+        <div class="shop-window"></div>
+      </div>
+      <div class="steam">♨️ ♨️</div>
+
+      <div class="highlight-callout show" id="callout1" style="top: 130px; left: 410px;">
+        📋 요청사항: 문 앞에 두고 벨 눌러주세요
+      </div>
+
+      <!-- 캐릭터: 대기 애니메이션 -->
+      <div class="character char-idle">
+        <div class="char-bag"></div>
+        <div class="char-head"><div class="char-visor"></div></div>
+        <div class="char-body"></div>
+        <div class="char-leg leg-left"></div>
+        <div class="char-leg leg-right"></div>
+      </div>
+      <div class="ground"></div>
+    </div>
+
+    <!-- [장면 2] 도심 주행 (퇴근길 도로) -->
+    <div id="scene2" class="scene">
+      <div class="tween-badge" id="badge2">SCENE 02 · 도심 주행 (와이프 전환 & 패럴렉스)</div>
+      <div class="parallax-layer skyline-far"></div>
+      <div class="parallax-layer streetlights-near"></div>
+
+      <div class="highlight-callout" id="callout2" style="top: 110px; right: 60px;">
+        🛵 안전거리 유지 · 보온 상태 최상
+      </div>
+
+      <!-- 캐릭터: 주행 애니메이션 -->
+      <div class="character char-ride">
+        <div class="char-bag"></div>
+        <div class="char-head"><div class="char-visor"></div></div>
+        <div class="char-body"></div>
+        <div class="scooter">
+          <div class="wheel wheel-back"></div>
+          <div class="wheel wheel-front"></div>
+        </div>
+      </div>
+      <div class="ground">
+        <div class="road-markings"></div>
+      </div>
+    </div>
+
+    <!-- [장면 3] 도착 및 이동 (아파트 단지 내) -->
+    <div id="scene3" class="scene">
+      <div class="tween-badge" id="badge3">SCENE 03 · 단지 내 이동 (크로스 디졸브 & 걷기 모션)</div>
+      <div class="hallway-light"></div>
+      <div class="parallax-layer hallway-doors"></div>
+
+      <div class="highlight-callout" id="callout3" style="top: 120px; left: 430px;">
+        🤫 조용한 발걸음 · 104동 1202호
+      </div>
+
+      <!-- 캐릭터: 걷기 애니메이션 -->
+      <div class="character char-walk">
+        <div class="char-bag"></div>
+        <div class="char-head"><div class="char-visor"></div></div>
+        <div class="char-body"></div>
+        <div class="char-leg leg-left"></div>
+        <div class="char-leg leg-right"></div>
+      </div>
+      <div class="ground"></div>
+    </div>
+
+    <!-- [장면 4] 배달 완료 (고객의 현관문 앞) -->
+    <div id="scene4" class="scene">
+      <div class="tween-badge" id="badge4">SCENE 04 · 배달 완료 (아이리스 연출 & UI 강조)</div>
+      <div class="front-door">
+        <div class="door-number">1202호</div>
+      </div>
+      <div class="door-mat"></div>
+      <div class="food-bag">🍱</div>
+
+      <div class="highlight-callout" id="callout4" style="top: 115px; left: 130px; background: #2ea043; color: #fff;">
+        ✅ 배달 완료 사진 전송 & 초인종 터치!
+      </div>
+
+      <!-- 캐릭터: 대기(완료) 애니메이션 -->
+      <div class="character char-idle" style="left: 420px;">
+        <div class="char-bag" style="background: #495057;"></div>
+        <div class="char-head"><div class="char-visor"></div></div>
+        <div class="char-body"></div>
+        <div class="char-leg leg-left"></div>
+        <div class="char-leg leg-right"></div>
+      </div>
+      <div class="ground"></div>
+    </div>
+
+    <!-- 공통 나레이션 UI 박스 -->
+    <div id="narration-box">
+      <div id="narration-header">
+        <span id="scene-title">장면 1. 출발 준비 (식당 앞)</span>
+        <span id="effect-tag">텍스트 효과: 타자기 (Typewriter)</span>
+      </div>
+      <div id="narration-text" class="cursor"></div>
+    </div>
+  </div>
+
+  <!-- 컨트롤 버튼 -->
+  <div id="controls">
+    <button class="active-btn" onclick="goToScene(1)">1. 출발 (암전/디졸브)</button>
+    <button onclick="goToScene(2)">2. 주행 (와이프/패럴렉스)</button>
+    <button onclick="goToScene(3)">3. 이동 (걷기/패럴렉스)</button>
+    <button onclick="goToScene(4)">4. 완료 (아이리스/강조)</button>
+    <button id="auto-btn" onclick="toggleAutoPlay()">▶ 전체 자동 재생</button>
+  </div>
+
+<script>
+  const scenesData = {
+    1: {
+      title: "장면 1. 출발 준비 (식당 앞)",
+      text: "해가 진 저녁 골목, 김이 모락모락 나는 음식을 보온 가방에 담고 요청사항을 확인합니다.",
+      effect: "typewriter",
+      effectLabel: "텍스트 효과: 타자기 (Typewriter)",
+      transition: "blackout"
+    },
+    2: {
+      title: "장면 2. 도심 주행 (퇴근길 도로)",
+      text: "붉은 브레이크 등이 이어진 퇴근길 도로 위, 음식이 흔들리지 않도록 안전하게 주행합니다.",
+      effect: "wave",
+      effectLabel: "텍스트 효과: 물결 (Wave)",
+      transition: "wipe"
+    },
+    3: {
+      title: "장면 3. 도착 및 이동 (아파트 단지 내)",
+      text: "아파트 현관을 지나 복도에 들어선 배달원, 발소리가 울리지 않게 조심스럽게 걸어갑니다.",
+      effect: "typewriter",
+      effectLabel: "텍스트 효과: 타자기 (Typewriter)",
+      transition: "dissolve"
+    },
+    4: {
+      title: "장면 4. 배달 완료 (고객의 현관문 앞)",
+      text: "문 앞 매트 위에 정갈하게 음식을 내려놓고 완료 사진을 전송한 뒤, 미소와 함께 발걸음을 돌립니다.",
+      effect: "wave",
+      effectLabel: "텍스트 효과: 물결 (Wave)",
+      transition: "iris"
+    }
+  };
+
+  let currentScene = 1;
+  let typingTimer = null;
+  let autoPlayTimer = null;
+  let isAutoPlaying = false;
+
+  const narrationTextEl = document.getElementById("narration-text");
+  const sceneTitleEl = document.getElementById("scene-title");
+  const effectTagEl = document.getElementById("effect-tag");
+  const blackoutEl = document.getElementById("blackout-overlay");
+  const wipeEl = document.getElementById("wipe-overlay");
+  const buttons = document.querySelectorAll("#controls button:not(#auto-btn)");
+
+  function renderNarration(text, effectType) {
+    clearInterval(typingTimer);
+    narrationTextEl.innerHTML = "";
+
+    if (effectType === "typewriter") {
+      narrationTextEl.classList.add("cursor");
+      let idx = 0;
+      typingTimer = setInterval(() => {
+        if (idx < text.length) {
+          narrationTextEl.textContent += text.charAt(idx);
+          idx++;
+        } else {
+          clearInterval(typingTimer);
+        }
+      }, 42);
+    } else if (effectType === "wave") {
+      narrationTextEl.classList.remove("cursor");
+      [...text].forEach((char, i) => {
+        const span = document.createElement("span");
+        span.textContent = char === " " ? " " : char;
+        span.className = "wave-char";
+        span.style.animationDelay = `${i * 0.045}s`;
+        narrationTextEl.appendChild(span);
+      });
+    }
+  }
+
+  function triggerTweenUI(sceneNum) {
+    document.querySelectorAll(".tween-badge, .highlight-callout").forEach(el => {
+      el.classList.remove("show");
+    });
+    setTimeout(() => {
+      const badge = document.getElementById(`badge${sceneNum}`);
+      const callout = document.getElementById(`callout${sceneNum}`);
+      if (badge) badge.classList.add("show");
+      if (callout) callout.classList.add("show");
+    }, 250);
+  }
+
+  function switchDOMScene(sceneNum, useIris = false) {
+    document.querySelectorAll(".scene").forEach(sc => {
+      sc.classList.remove("active", "iris-open");
+    });
+    const target = document.getElementById(`scene${sceneNum}`);
+    target.classList.add("active");
+    if (useIris) {
+      target.classList.add("iris-open");
+    }
+
+    const data = scenesData[sceneNum];
+    sceneTitleEl.textContent = data.title;
+    effectTagEl.textContent = data.effectLabel;
+    renderNarration(data.text, data.effect);
+    triggerTweenUI(sceneNum);
+
+    buttons.forEach((btn, idx) => {
+      btn.classList.toggle("active-btn", idx + 1 === sceneNum);
+    });
+    currentScene = sceneNum;
+  }
+
+  function goToScene(sceneNum) {
+    const data = scenesData[sceneNum];
+    const transition = data.transition;
+
+    if (transition === "blackout") {
+      blackoutEl.classList.add("active");
+      setTimeout(() => {
+        switchDOMScene(sceneNum);
+        setTimeout(() => blackoutEl.classList.remove("active"), 150);
+      }, 450);
+    } else if (transition === "wipe") {
+      wipeEl.classList.remove("play");
+      void wipeEl.offsetWidth;
+      wipeEl.classList.add("play");
+      setTimeout(() => {
+        switchDOMScene(sceneNum);
+      }, 420);
+    } else if (transition === "iris") {
+      switchDOMScene(sceneNum, true);
+    } else {
+      switchDOMScene(sceneNum);
+    }
+  }
+
+  function toggleAutoPlay() {
+    const autoBtn = document.getElementById("auto-btn");
+    if (isAutoPlaying) {
+      clearInterval(autoPlayTimer);
+      isAutoPlaying = false;
+      autoBtn.textContent = "▶ 전체 자동 재생";
+    } else {
+      isAutoPlaying = true;
+      autoBtn.textContent = "⏸ 자동 재생 중지";
+      let next = currentScene >= 4 ? 1 : currentScene + 1;
+      goToScene(next);
+      autoPlayTimer = setInterval(() => {
+        next = currentScene >= 4 ? 1 : currentScene + 1;
+        goToScene(next);
+      }, 5200);
+    }
+  }
+
+  // 초기 장면 실행
+  window.addEventListener("DOMContentLoaded", () => {
+    renderNarration(scenesData[1].text, scenesData[1].effect);
+    triggerTweenUI(1);
+  });
+</script>
+</body>
+</html>

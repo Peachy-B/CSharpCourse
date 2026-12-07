@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="370" viewBox="0 0 860 370">
+  <defs>
+    <style>
+      .title { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 18px; font-weight: bold; fill: #f8fafc; }
+      .subtitle { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 13px; fill: #94a3b8; }
+      .box-title { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 14px; font-weight: bold; fill: #f8fafc; }
+      .text { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 12px; fill: #e2e8f0; }
+      .code { font-family: 'Consolas', 'Courier New', monospace; font-size: 12px; fill: #38bdf8; }
+      .label { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 11px; fill: #cbd5e1; }
+      .badge { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 11px; font-weight: bold; fill: #0f172a; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+    </marker>
+  </defs>
+  <rect width="100%" height="100%" rx="12" fill="#0f172a" />
+  
+  <text x="30" y="38" class="title">알고리즘 3: 스프라이트 크기 동적 동기화 3D AABB 충돌 판정</text>
+  <text x="30" y="60" class="subtitle">애니메이션 프레임별 아스키 너비·높이에 맞춰 경계 상자(BoxCollider)를 실시간 갱신 후 교차 검사</text>
+
+  <rect x="30" y="90" width="380" height="250" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
+  <text x="50" y="118" class="box-title">1단계: SyncWithSprite() 크기 동기화</text>
+  <rect x="55" y="140" width="110" height="110" rx="4" fill="#0f172a" stroke="#94a3b8" stroke-dasharray="4,4" />
+  <text x="70" y="160" class="label">대기(Idle) 박스</text>
+  <text x="90" y="190" class="code"> O </text>
+  <text x="90" y="210" class="code">/|\</text>
+  <text x="90" y="230" class="code">/ \</text>
+  <text x="72" y="272" class="code">W=3, H=3, D=1.5</text>
+
+  <line x1="175" y1="195" x2="215" y2="195" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrow-amber)" />
+
+  <rect x="225" y="140" width="165" height="110" rx="4" fill="#0f172a" stroke="#fbbf24" stroke-width="2" />
+  <text x="240" y="160" class="label">필살기(Ultimate) 확장</text>
+  <text x="255" y="190" class="code">  \O/  </text>
+  <text x="255" y="210" class="code">[*]==&gt;&gt;&gt;</text>
+  <text x="255" y="230" class="code">  / \  </text>
+  <text x="240" y="272" class="code">W=8, H=3, D=2.0</text>
+
+  <rect x="440" y="90" width="390" height="250" rx="8" fill="#1e293b" stroke="#34d399" stroke-width="2" />
+  <text x="460" y="118" class="box-title">2단계: 3차원(X, Y, Z) AABB 교차 판정 (O(1))</text>
+  <rect x="460" y="140" width="350" height="115" rx="6" fill="#0f172a" stroke="#475569" />
+  <text x="475" y="166" class="code">xOverlap = |A.X - B.X| * 2 &lt; (A.W + B.W)</text>
+  <text x="475" y="194" class="code">yOverlap = |A.Y - B.Y| * 2 &lt; (A.H + B.H)</text>
+  <text x="475" y="222" class="code">zOverlap = |A.Z - B.Z| * 2 &lt; (A.D + B.D)</text>
+
+  <text x="460" y="282" class="text">• 세 축 모두 겹칠 때만 피격/가드 판정 호출</text>
+  <text x="460" y="305" class="text">• Z축(깊이) 차이가 크면 2D 화면상 겹쳐 보여도 회피 판정</text>
+
+</svg>
