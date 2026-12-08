@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hard-Lock Camera Platformer</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1e1e2e;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            color: #cdd6f4;
+            font-family: sans-serif;
+        }
+        canvas {
+            background-color: #11111b;
+            border: 2px solid #89b4fa;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+        .controls {
+            margin-top: 12px;
+            font-size: 14px;
+            color: #a6adc8;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas" width="800" height="450"></canvas>
+    <div class="controls">이동: 좌/우 방향키 (← →) 또는 A / D | 점프: 스페이스바 (Space) 또는 W / ↑</div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 1. 월드 공간 설정 (뷰포트보다 훨씬 큰 가상 공간)
+        const world = {
+            width: 3000,
+            height: 1200,
+            gravity: 0.6
+        };
+
+        // 2. 플레이어 객체 (월드 좌표 기준)
+        const player = {
+            x: 200,
+            y: 800,
+            width: 36,
+            height: 48,
+            vx: 0,
+            vy: 0,
+            speed: 5,
+            jumpPower: -13,
+            isGrounded: false,
+            color: '#f38ba8'
+        };
+
+        // 3. 카메라 객체 (월드 내에서 뷰포트가 비추는 좌상단 좌표)
+        const camera = {
+            x: 0,
+            y: 0,
+            width: canvas.width,
+            height: canvas.height,
+            follow: function(target) {
+                // 하드 락(Hard-Lock): 지연 없이 타겟을 즉시 화면 중앙에 위치시킴
+                this.x = (target.x + target.width / 2) - (this.width / 2);
+                this.y = (target.y + target.height / 2) - (this.height / 2);
+
+                // 카메라가 월드 경계를 벗어나지 않도록 제한 (Clamping)
+                this.x = Math.max(0, Math.min(this.x, world.width - this.width));
+                this.y = Math.max(0, Math.min(this.y, world.height - this.height));
+            }
+        };
+
+        // 4. 월드 내 지형(플랫폼) 데이터
+        const platforms = [
+            // 바닥
+            { x: 0, y: 1100, width: 3000, height: 100, color: '#45475a' },
+            // 공중 발판들
+            { x: 350, y: 980, width: 180, height: 20, color: '#89b4fa' },
+            { x: 650, y: 860, width: 180, height: 20, color: '#89b4fa' },
+            { x: 950, y: 740, width: 220, height: 20, color: '#89b4fa' },
+            { x: 1300, y: 820, width: 150, height: 20, color: '#a6e3a1' },
+            { x: 1600, y: 700, width: 200, height: 20, color: '#a6e3a1' },
+            { x: 1950, y: 580, width: 200, height: 20, color: '#f9e2af' },
+            { x: 2300, y: 460, width: 250, height: 20, color: '#f9e2af' },
+            { x: 2650, y: 350, width: 250, height: 20, color: '#cba6f7' }
+        ];
+
+        // 키보드 입력 처리
+        const keys = {};
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+                e.preventDefault();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        // 물리 및 이동 업데이트
+        function update() {
+            // 좌우 이동
+            if (keys['ArrowLeft'] || keys['KeyA']) {
+                player.vx = -player.speed;
+            } else if (keys['ArrowRight'] || keys['KeyD']) {
+                player.vx = player.speed;
+            } else {
+                player.vx = 0;
+            }
+
+            // 점프
+            if ((keys['Space'] || keys['ArrowUp'] || keys['KeyW']) && player.isGrounded) {
+                player.vy = player.jumpPower;
+                player.isGrounded = false;
+            }
+
+            // 중력 적용
+            player.vy += world.gravity;
+
+            // X축 이동 및 월드 경계 충돌
+            player.x += player.vx;
+            if (player.x < 0) player.x = 0;
+            if (player.x + player.width > world.width) player.x = world.width - player.width;
+
+            // Y축 이동
+            player.y += player.vy;
+            player.isGrounded = false;
+
+            // 플랫폼 충돌 감지 (AABB)
+            for (let plat of platforms) {
+                if (
+                    player.x < plat.x + plat.width &&
+                    player.x + player.width > plat.x &&
+                    player.y < plat.y + plat.height &&
+                    player.y + player.height > plat.y
+                ) {
+                    // 위에서 아래로 떨어지며 발판에 닿았을 때
+                    if (player.vy > 0 && player.y + player.height - player.vy <= plat.y) {
+                        player.y = plat.y - player.height;
+                        player.vy = 0;
+                        player.isGrounded = true;
+                    }
+                    // 아래에서 위로 점프하며 발판 밑면에 부딪혔을 때
+                    else if (player.vy < 0 && player.y - player.vy >= plat.y + plat.height) {
+                        player.y = plat.y + plat.height;
+                        player.vy = 0;
+                    }
+                }
+            }
+
+            // 플레이어 위치 확정 직후 카메라 하드 락 동기화
+            camera.follow(player);
+        }
+
+        // 화면 렌더링
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 카메라 변환 시작 (월드 좌표 -> 스크린 좌표 변환)
+            ctx.save();
+            ctx.translate(-camera.x, -camera.y);
+
+            // 월드 공간 배경 그리드 (카메라 이동 체감용)
+            ctx.strokeStyle = '#181825';
+            ctx.lineWidth = 1;
+            const gridSize = 100;
+            for (let x = 0; x <= world.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, world.height);
+                ctx.stroke();
+            }
+            for (let y = 0; y <= world.height; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(world.width, y);
+                ctx.stroke();
+            }
+
+            // 플랫폼 그리기
+            for (let plat of platforms) {
+                ctx.fillStyle = plat.color;
+                ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
+            }
+
+            // 플레이어 그리기
+            ctx.fillStyle = player.color;
+            ctx.fillRect(player.x, player.y, player.width, player.height);
+
+            ctx.restore();
+            // 카메라 변환 종료
+
+            // UI (스크린 좌표 고정)
+            ctx.fillStyle = '#cdd6f4';
+            ctx.font = '14px monospace';
+            ctx.fillText(`Player World Pos: (${Math.round(player.x)}, ${Math.round(player.y)})`, 15, 25);
+            ctx.fillText(`Camera Offset:    (${Math.round(camera.x)}, ${Math.round(camera.y)})`, 15, 45);
+        }
+
+        // 메인 게임 루프
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>

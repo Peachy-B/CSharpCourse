@@ -1,0 +1,15 @@
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\bin\Debug\net9.0\ConsolePlatformer.exe
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\bin\Debug\net9.0\ConsolePlatformer.deps.json
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\bin\Debug\net9.0\ConsolePlatformer.runtimeconfig.json
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\bin\Debug\net9.0\ConsolePlatformer.dll
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\bin\Debug\net9.0\ConsolePlatformer.pdb
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\obj\Debug\net9.0\ConsolePlatformer.GeneratedMSBuildEditorConfig.editorconfig
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\obj\Debug\net9.0\ConsolePlatformer.AssemblyInfoInputs.cache
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\obj\Debug\net9.0\ConsolePlatformer.AssemblyInfo.cs
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\obj\Debug\net9.0\ConsolePlatformer.csproj.CoreCompileInputs.cache
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\obj\Debug\net9.0\ConsolePlatformer.sourcelink.json
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\obj\Debug\net9.0\ConsolePlatformer.dll
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\obj\Debug\net9.0\refint\ConsolePlatformer.dll
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\obj\Debug\net9.0\ConsolePlatformer.pdb
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\obj\Debug\net9.0\ConsolePlatformer.genruntimeconfig.cache
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\ConsolePlatformer\obj\Debug\net9.0\ref\ConsolePlatformer.dll

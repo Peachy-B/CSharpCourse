@@ -11,6 +11,9 @@ public abstract class Scene
 
     /// <summary>이 장면의 오브젝트들. SceneManager가 장면의 Update 뒤에 갱신하고, Render 앞에 그린다. (v0.6.0)</summary>
     public World World { get; } = new World();
+    
+    /// <summary>있으면 World를 이 카메라로 본다. 없으면 월드 좌표 = 화면 좌표. (v0.11.0)</summary>
+    public Camera? Camera { get; set; }
 
     /// <summary>스택에 올라올 때 한 번.</summary>
     public virtual void Enter() { }
@@ -26,6 +29,7 @@ public abstract class Scene
 
     /// <summary>오브젝트 위에 덧그릴 것 (점수·안내 글). (v0.6.0: abstract → virtual)</summary>
     public virtual void Render(Screen screen) { }
+   
     // 전환은 바로 하지 않고 요청만 남긴다. 이번 프레임의 Update가 끝나면 SceneManager가 처리한다.
     protected void ChangeTo(Scene next)
     {

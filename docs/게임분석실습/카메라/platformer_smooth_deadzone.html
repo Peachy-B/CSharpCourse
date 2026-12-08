@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deadzone + Smoothing Unclamped Camera Platformer</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1e1e2e;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            color: #cdd6f4;
+            font-family: sans-serif;
+        }
+        canvas {
+            background-color: #11111b;
+            border: 2px solid #89b4fa;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+        .controls {
+            margin-top: 12px;
+            font-size: 14px;
+            color: #a6adc8;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas" width="800" height="450"></canvas>
+    <div class="controls">이동: ← → 또는 A / D | 점프: Space / W / ↑ | 데드존 가이드 표시 토글: T</div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 1. 월드 공간 설정
+        const world = {
+            width: 3000,
+            height: 1200,
+            gravity: 0.6
+        };
+
+        // 2. 플레이어 객체 (월드 좌표 기준)
+        const player = {
+            x: 200,
+            y: 800,
+            width: 36,
+            height: 48,
+            vx: 0,
+            vy: 0,
+            speed: 5,
+            jumpPower: -13,
+            isGrounded: false,
+            color: '#f38ba8'
+        };
+
+        // 3. 카메라 객체 (데드존 + 스무싱 + 월드 경계 제한 해제)
+        const camera = {
+            x: 0,
+            y: 0,
+            targetX: 0,
+            targetY: 0,
+            width: canvas.width,
+            height: canvas.height,
+            deadzoneWidth: 220,
+            deadzoneHeight: 140,
+            smoothSpeed: 0.1, // 스무싱(Lerp) 계수 (0.01 ~ 1.0)
+            showDebug: true,
+
+            init: function(target) {
+                this.x = (target.x + target.width / 2) - (this.width / 2);
+                this.y = (target.y + target.height / 2) - (this.height / 2);
+                this.targetX = this.x;
+                this.targetY = this.y;
+            },
+
+            follow: function(target) {
+                // 목표 카메라 위치 기준 데드존 계산
+                const dzLeft = this.targetX + (this.width - this.deadzoneWidth) / 2;
+                const dzRight = dzLeft + this.deadzoneWidth;
+                const dzTop = this.targetY + (this.height - this.deadzoneHeight) / 2;
+                const dzBottom = dzTop + this.deadzoneHeight;
+
+                // 플레이어가 데드존 경계를 벗어나면 목표 카메라 좌표(targetX, targetY) 갱신
+                if (target.x < dzLeft) {
+                    this.targetX -= (dzLeft - target.x);
+                } else if (target.x + target.width > dzRight) {
+                    this.targetX += (target.x + target.width - dzRight);
+                }
+
+                if (target.y < dzTop) {
+                    this.targetY -= (dzTop - target.y);
+                } else if (target.y + target.height > dzBottom) {
+                    this.targetY += (target.y + target.height - dzBottom);
+                }
+
+                // 월드 경계 클램핑(Clamping) 제거: 카메라가 월드 경계 밖 영역까지 자유롭게 이동
+
+                // 스무싱(선형 보간, Lerp) 적용하여 현재 카메라 좌표를 목표 좌표로 부드럽게 이동
+                this.x += (this.targetX - this.x) * this.smoothSpeed;
+                this.y += (this.targetY - this.y) * this.smoothSpeed;
+            }
+        };
+
+        // 4. 월드 내 지형(플랫폼) 데이터
+        const platforms = [
+            { x: 0, y: 1100, width: 3000, height: 100, color: '#45475a' },
+            { x: 350, y: 980, width: 180, height: 20, color: '#89b4fa' },
+            { x: 650, y: 860, width: 180, height: 20, color: '#89b4fa' },
+            { x: 950, y: 740, width: 220, height: 20, color: '#89b4fa' },
+            { x: 1300, y: 820, width: 150, height: 20, color: '#a6e3a1' },
+            { x: 1600, y: 700, width: 200, height: 20, color: '#a6e3a1' },
+            { x: 1950, y: 580, width: 200, height: 20, color: '#f9e2af' },
+            { x: 2300, y: 460, width: 250, height: 20, color: '#f9e2af' },
+            { x: 2650, y: 350, width: 250, height: 20, color: '#cba6f7' }
+        ];
+
+        // 초기 카메라 위치 설정
+        camera.init(player);
+
+        // 키보드 입력 처리
+        const keys = {};
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'KeyT') {
+                camera.showDebug = !camera.showDebug;
+            }
+            if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+                e.preventDefault();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        // 물리 및 이동 업데이트
+        function update() {
+            if (keys['ArrowLeft'] || keys['KeyA']) {
+                player.vx = -player.speed;
+            } else if (keys['ArrowRight'] || keys['KeyD']) {
+                player.vx = player.speed;
+            } else {
+                player.vx = 0;
+            }
+
+            if ((keys['Space'] || keys['ArrowUp'] || keys['KeyW']) && player.isGrounded) {
+                player.vy = player.jumpPower;
+                player.isGrounded = false;
+            }
+
+            player.vy += world.gravity;
+
+            // X축 이동 (월드 경계 벽 제한 해제 - 플레이어도 월드 밖으로 이동 가능)
+            player.x += player.vx;
+
+            // Y축 이동
+            player.y += player.vy;
+            player.isGrounded = false;
+
+            // 플랫폼 충돌 감지 (AABB)
+            for (let plat of platforms) {
+                if (
+                    player.x < plat.x + plat.width &&
+                    player.x + player.width > plat.x &&
+                    player.y < plat.y + plat.height &&
+                    player.y + player.height > plat.y
+                ) {
+                    if (player.vy > 0 && player.y + player.height - player.vy <= plat.y) {
+                        player.y = plat.y - player.height;
+                        player.vy = 0;
+                        player.isGrounded = true;
+                    } else if (player.vy < 0 && player.y - player.vy >= plat.y + plat.height) {
+                        player.y = plat.y + plat.height;
+                        player.vy = 0;
+                    }
+                }
+            }
+
+            // 바닥 아래로 떨어졌을 때 초기 위치로 리스폰
+            if (player.y > world.height + 300) {
+                player.x = 200;
+                player.y = 800;
+                player.vx = 0;
+                player.vy = 0;
+            }
+
+            camera.follow(player);
+        }
+
+        // 화면 렌더링
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 카메라 변환 시작
+            ctx.save();
+            ctx.translate(-camera.x, -camera.y);
+
+            // 월드 영역 배경 표시 (월드 밖과 구분되도록 어두운 배경 박스 렌더링)
+            ctx.fillStyle = '#181825';
+            ctx.fillRect(0, 0, world.width, world.height);
+
+            // 월드 경계선 점선 표시 (카메라가 경계를 넘어가는 것을 시각적으로 확인용)
+            ctx.strokeStyle = '#585b70';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([10, 10]);
+            ctx.strokeRect(0, 0, world.width, world.height);
+            ctx.setLineDash([]);
+
+            // 월드 내부 그리드
+            ctx.strokeStyle = '#242436';
+            ctx.lineWidth = 1;
+            const gridSize = 100;
+            for (let x = 0; x <= world.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, world.height);
+                ctx.stroke();
+            }
+            for (let y = 0; y <= world.height; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(world.width, y);
+                ctx.stroke();
+            }
+
+            // 플랫폼 그리기
+            for (let plat of platforms) {
+                ctx.fillStyle = plat.color;
+                ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
+            }
+
+            // 플레이어 그리기
+            ctx.fillStyle = player.color;
+            ctx.fillRect(player.x, player.y, player.width, player.height);
+
+            ctx.restore();
+            // 카메라 변환 종료
+
+            // 데드존 시각적 가이드 (스크린 좌표 기준)
+            if (camera.showDebug) {
+                const dzScreenX = (canvas.width - camera.deadzoneWidth) / 2;
+                const dzScreenY = (canvas.height - camera.deadzoneHeight) / 2;
+
+                ctx.strokeStyle = 'rgba(166, 227, 161, 0.7)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([6, 4]);
+                ctx.strokeRect(dzScreenX, dzScreenY, camera.deadzoneWidth, camera.deadzoneHeight);
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = 'rgba(166, 227, 161, 0.85)';
+                ctx.font = '12px monospace';
+                ctx.fillText('DEADZONE (Smooth Follow)', dzScreenX + 6, dzScreenY - 6);
+            }
+
+            // UI 텍스트
+            ctx.fillStyle = '#cdd6f4';
+            ctx.font = '14px monospace';
+            ctx.fillText(`Player World Pos: (${Math.round(player.x)}, ${Math.round(player.y)})`, 15, 25);
+            ctx.fillText(`Camera Offset:    (${Math.round(camera.x)}, ${Math.round(camera.y)})`, 15, 45);
+            ctx.fillText(`Smoothing (Lerp): ${camera.smoothSpeed} | Boundary Clamp: OFF`, 15, 65);
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>

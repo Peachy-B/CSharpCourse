@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>빛의 정령 - 신비한 숲의 여정</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+  body {
+    background: #040914;
+    color: #e0f7fa;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  #game-wrapper {
+    position: relative;
+    width: 960px;
+    height: 540px;
+    box-shadow: 0 0 50px rgba(0, 229, 255, 0.25), 0 0 15px rgba(0, 0, 0, 0.9);
+    border: 1px solid rgba(128, 222, 234, 0.3);
+    border-radius: 8px;
+    overflow: hidden;
+    background: #061124;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #hud {
+    position: absolute;
+    top: 16px;
+    left: 20px;
+    right: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .hud-group {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background: rgba(6, 18, 36, 0.65);
+    padding: 8px 16px;
+    border-radius: 20px;
+    border: 1px solid rgba(128, 222, 234, 0.25);
+    backdrop-filter: blur(4px);
+  }
+  .hp-orbs {
+    display: flex;
+    gap: 6px;
+  }
+  .orb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ffffff, #00e5ff 60%, #006064);
+    box-shadow: 0 0 10px #00e5ff;
+    transition: transform 0.2s, opacity 0.2s;
+  }
+  .orb.empty {
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: none;
+    transform: scale(0.8);
+  }
+  .stat-text {
+    font-size: 15px;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+    color: #b2ebf2;
+    text-shadow: 0 0 8px rgba(0, 229, 255, 0.6);
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(10, 28, 56, 0.85), rgba(3, 8, 18, 0.96));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    z-index: 10;
+    padding: 32px;
+    transition: opacity 0.4s;
+  }
+  #overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  h1 {
+    font-size: 40px;
+    color: #ffffff;
+    text-shadow: 0 0 20px #00e5ff, 0 0 40px #00b8d4;
+    margin-bottom: 12px;
+    letter-spacing: 2px;
+  }
+  .subtitle {
+    font-size: 16px;
+    color: #80deea;
+    margin-bottom: 28px;
+    line-height: 1.6;
+  }
+  .controls-box {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(128, 222, 234, 0.25);
+    border-radius: 12px;
+    padding: 16px 28px;
+    margin-bottom: 28px;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px 28px;
+    text-align: left;
+    font-size: 14px;
+    color: #e0f7fa;
+  }
+  .key {
+    display: inline-block;
+    background: rgba(0, 229, 255, 0.18);
+    border: 1px solid rgba(0, 229, 255, 0.5);
+    border-radius: 5px;
+    padding: 2px 7px;
+    font-weight: bold;
+    color: #ffffff;
+    margin-right: 6px;
+  }
+  button {
+    background: linear-gradient(135deg, #00e5ff, #0091ea);
+    color: #031120;
+    border: none;
+    padding: 14px 36px;
+    font-size: 18px;
+    font-weight: bold;
+    border-radius: 30px;
+    cursor: pointer;
+    box-shadow: 0 0 20px rgba(0, 229, 255, 0.6);
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  button:hover {
+    transform: translateY(-2px) scale(1.03);
+    box-shadow: 0 0 30px rgba(0, 229, 255, 0.9);
+  }
+  button:active {
+    transform: translateY(1px);
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <canvas id="game" width="960" height="540"></canvas>
+
+  <div id="hud">
+    <div class="hud-group">
+      <span class="stat-text">생명력</span>
+      <div class="hp-orbs" id="hp-container"></div>
+    </div>
+    <div class="hud-group">
+      <span class="stat-text" id="stage-display">제 1막: 속삭이는 숲</span>
+      <span class="stat-text">|</span>
+      <span class="stat-text" id="shard-display">빛의 조각: 0 / 5</span>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <h1 id="overlay-title">빛의 정령</h1>
+    <p class="subtitle" id="overlay-desc">
+      어둠에 잠긴 신비한 숲을 밝히기 위해 흩어진 <strong>빛의 조각</strong>을 모두 모으고<br>
+      숲의 끝에 있는 <strong>고대의 성소</strong>로 향하세요.
+    </p>
+    <div class="controls-box">
+      <div><span class="key">A / D</span> 또는 <span class="key">◀ / ▶</span> 이동</div>
+      <div><span class="key">W / Space</span> 점프 / 이단 점프 / 벽 점프</div>
+      <div><span class="key">Shift / K</span> 빛의 대시 (공중 가능)</div>
+      <div><span class="key">J / Z</span> 정령의 불꽃 (어둠의 가시/적 정화)</div>
+    </div>
+    <button id="start-btn">여정 시작하기</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const overlayTitle = document.getElementById('overlay-title');
+const overlayDesc = document.getElementById('overlay-desc');
+const startBtn = document.getElementById('start-btn');
+const hpContainer = document.getElementById('hp-container');
+const shardDisplay = document.getElementById('shard-display');
+const stageDisplay = document.getElementById('stage-display');
+
+// --- 간단한 Web Audio API 효과음 합성기 (외부 파일 불필요) ---
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+
+function playSound(type) {
+  if (!audioCtx) audioCtx = new AudioCtx();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  if (type === 'jump') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.16);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  } else if (type === 'dash') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(140, now + 0.18);
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  } else if (type === 'attack') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, now);
+    osc.frequency.exponentialRampToValueAtTime(320, now + 0.12);
+    gain.gain.setValueAtTime(0.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  } else if (type === 'collect') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(523.25, now);
+    osc.frequency.setValueAtTime(659.25, now + 0.08);
+    osc.frequency.setValueAtTime(783.99, now + 0.16);
+    osc.frequency.setValueAtTime(1046.5, now + 0.24);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    osc.start(now);
+    osc.stop(now + 0.42);
+  } else if (type === 'hurt') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.exponentialRampToValueAtTime(55, now + 0.28);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.start(now);
+    osc.stop(now + 0.28);
+  } else if (type === 'clear') {
+    osc.type = 'sine';
+    const notes = [440, 554.37, 659.25, 880, 1108.73];
+    notes.forEach((freq, idx) => {
+      osc.frequency.setValueAtTime(freq, now + idx * 0.1);
+    });
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+    osc.start(now);
+    osc.stop(now + 0.7);
+  }
+}
+
+// --- 입력 처리 ---
+const keys = {};
+const justPressed = {};
+window.addEventListener('keydown', (e) => {
+  const code = e.code;
+  if (!keys[code]) justPressed[code] = true;
+  keys[code] = true;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+    e.preventDefault();
+  }
+});
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+
+// --- 스테이지 데이터 ---
+const STAGES = [
+  {
+    name: "제 1막: 속삭이는 숲",
+    width: 3200,
+    height: 900,
+    bgTop: "#051024",
+    bgBottom: "#0c2b3d",
+    accent: "#00e5ff",
+    spawn: { x: 120, y: 620 },
+    portal: { x: 3020, y: 310 },
+    platforms: [
+      // 시작 지대
+      { x: 0, y: 700, w: 650, h: 200, type: 'moss' },
+      { x: 260, y: 580, w: 150, h: 24, type: 'branch' },
+      { x: 470, y: 490, w: 160, h: 24, type: 'branch' },
+      // 첫 번째 틈새 & 부유섬
+      { x: 740, y: 630, w: 220, h: 270, type: 'moss' },
+      { x: 1050, y: 530, w: 180, h: 26, type: 'branch' },
+      { x: 1310, y: 440, w: 180, h: 26, type: 'branch' },
+      // 벽 점프 협곡
+      { x: 1580, y: 660, w: 460, h: 240, type: 'moss' },
+      { x: 1740, y: 240, w: 55, h: 310, type: 'wall' },
+      { x: 1940, y: 170, w: 55, h: 380, type: 'wall' },
+      { x: 1550, y: 260, w: 190, h: 24, type: 'branch' },
+      // 상단 빛의 다리 & 하단 시련
+      { x: 2120, y: 580, w: 420, h: 320, type: 'moss' },
+      { x: 2220, y: 440, w: 160, h: 24, type: 'branch' },
+      { x: 2450, y: 360, w: 180, h: 24, type: 'branch' },
+      // 성소 앞 절벽
+      { x: 2720, y: 390, w: 480, h: 510, type: 'moss' },
+      // 외벽 경계
+      { x: -40, y: 0, w: 40, h: 900, type: 'wall' },
+      { x: 3200, y: 0, w: 40, h: 900, type: 'wall' }
+    ],
+    hazards: [
+      { x: 820, y: 614, w: 70, h: 16 },
+      { x: 1800, y: 644, w: 135, h: 16 },
+      { x: 2280, y: 564, w: 110, h: 16 }
+    ],
+    shards: [
+      { x: 540, y: 430 },
+      { x: 1390, y: 380 },
+      { x: 1630, y: 205 },
+      { x: 2300, y: 385 },
+      { x: 2820, y: 330 }
+    ],
+    enemies: [
+      { x: 420, y: 668, minX: 340, maxX: 590, speed: 1.6, hp: 2 },
+      { x: 1700, y: 628, minX: 1600, maxX: 1730, speed: 1.4, hp: 2 },
+      { x: 2420, y: 548, minX: 2400, maxX: 2510, speed: 1.8, hp: 2 }
+    ]
+  },
+  {
+    name: "제 2막: 푸른 수정 동굴",
+    width: 3500,
+    height: 950,
+    bgTop: "#090724",
+    bgBottom: "#171c47",
+    accent: "#7c4dff",
+    spawn: { x: 110, y: 680 },
+    portal: { x: 3320, y: 240 },
+    platforms: [
+      { x: 0, y: 760, w: 520, h: 190, type: 'moss' },
+      { x: 620, y: 670, w: 150, h: 24, type: 'branch' },
+      { x: 860, y: 570, w: 150, h: 24, type: 'branch' },
+      { x: 1100, y: 480, w: 160, h: 24, type: 'branch' },
+      // 중앙 수정 기둥 탑
+      { x: 1380, y: 730, w: 620, h: 220, type: 'moss' },
+      { x: 1520, y: 360, w: 50, h: 270, type: 'wall' },
+      { x: 1710, y: 250, w: 50, h: 380, type: 'wall' },
+      { x: 1900, y: 180, w: 50, h: 360, type: 'wall' },
+      { x: 1330, y: 390, w: 180, h: 24, type: 'branch' },
+      // 대시 횡단 구간
+      { x: 2150, y: 470, w: 190, h: 24, type: 'branch' },
+      { x: 2490, y: 430, w: 190, h: 24, type: 'branch' },
+      { x: 2820, y: 370, w: 180, h: 24, type: 'branch' },
+      // 최종 성소
+      { x: 3100, y: 320, w: 400, h: 630, type: 'moss' },
+      { x: -40, y: 0, w: 40, h: 950, type: 'wall' },
+      { x: 3500, y: 0, w: 40, h: 950, type: 'wall' }
+    ],
+    hazards: [
+      { x: 1575, y: 714, w: 130, h: 16 },
+      { x: 1765, y: 714, w: 180, h: 16 },
+      { x: 3140, y: 304, w: 80, h: 16 }
+    ],
+    shards: [
+      { x: 935, y: 510 },
+      { x: 1410, y: 335 },
+      { x: 1805, y: 205 },
+      { x: 2585, y: 370 },
+      { x: 3240, y: 260 }
+    ],
+    enemies: [
+      { x: 360, y: 728, minX: 250, maxX: 480, speed: 2.0, hp: 2 },
+      { x: 1450, y: 698, minX: 1395, maxX: 1510, speed: 1.8, hp: 3 },
+      { x: 2230, y: 438, minX: 2160, maxX: 2310, speed: 1.9, hp: 2 },
+      { x: 2900, y: 338, minX: 2830, maxX: 2970, speed: 2.1, hp: 2 }
+    ]
+  }
+];
+
+// --- 게임 상태 변수 ---
+let gameState = 'menu'; // menu, playing, gameover, victory
+let currentStageIdx = 0;
+let level = null;
+let particles = [];
+let fireflies = [];
+let projectiles = [];
+let camera = { x: 0, y: 0, shake: 0 };
+
+const player = {
+  x: 100,
+  y: 500,
+  w: 26,
+  h: 34,
+  vx: 0,
+  vy: 0,
+  facing: 1,
+  onGround: false,
+  onWall: 0, // -1 왼쪽 벽, 1 오른쪽 벽
+  jumpsLeft: 2,
+  canDash: true,
+  dashTimer: 0,
+  dashCooldown: 0,
+  invulnTimer: 0,
+  attackCooldown: 0,
+  hp: 5,
+  maxHp: 5,
+  shardsCollected: 0,
+  trail: []
+};
+
+// 배경 반딧불이 초기화
+for (let i = 0; i < 65; i++) {
+  fireflies.push({
+    x: Math.random() * 960,
+    y: Math.random() * 540,
+    r: 1 + Math.random() * 2.5,
+    vx: (Math.random() - 0.5) * 0.6,
+    vy: (Math.random() - 0.5) * 0.6,
+    phase: Math.random() * Math.PI * 2,
+    depth: 0.2 + Math.random() * 0.6
+  });
+}
+
+function spawnParticles(x, y, color, count = 12, speed = 4) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const mag = 0.5 + Math.random() * speed;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * mag,
+      vy: Math.sin(angle) * mag,
+      life: 1.0,
+      decay: 0.02 + Math.random() * 0.03,
+      size: 2 + Math.random() * 3.5,
+      color
+    });
+  }
+}
+
+function updateHUD() {
+  hpContainer.innerHTML = '';
+  for (let i = 0; i < player.maxHp; i++) {
+    const orb = document.createElement('div');
+    orb.className = 'orb' + (i >= player.hp ? ' empty' : '');
+    hpContainer.appendChild(orb);
+  }
+  const totalShards = level ? level.shards.length : 5;
+  shardDisplay.textContent = `빛의 조각: ${player.shardsCollected} / ${totalShards}`;
+  stageDisplay.textContent = level ? level.name : '';
+}
+
+function loadStage(idx) {
+  currentStageIdx = idx;
+  const template = STAGES[idx];
+  level = {
+    name: template.name,
+    width: template.width,
+    height: template.height,
+    bgTop: template.bgTop,
+    bgBottom: template.bgBottom,
+    accent: template.accent,
+    spawn: { ...template.spawn },
+    portal: { ...template.portal },
+    platforms: template.platforms.map(p => ({ ...p })),
+    hazards: template.hazards.map(h => ({ ...h })),
+    shards: template.shards.map(s => ({ ...s, collected: false, bob: Math.random() * Math.PI * 2 })),
+    enemies: template.enemies.map(e => ({ ...e, w: 32, h: 32, dir: 1, flash: 0 }))
+  };
+
+  player.x = level.spawn.x;
+  player.y = level.spawn.y;
+  player.vx = 0;
+  player.vy = 0;
+  player.hp = player.maxHp;
+  player.shardsCollected = 0;
+  player.jumpsLeft = 2;
+  player.canDash = true;
+  player.dashTimer = 0;
+  player.invulnTimer = 0;
+  player.trail = [];
+  projectiles = [];
+  particles = [];
+
+  camera.x = Math.max(0, player.x - canvas.width / 2);
+  camera.y = Math.max(0, player.y - canvas.height / 2);
+  updateHUD();
+}
+
+function startGame(stageIdx = 0) {
+  loadStage(stageIdx);
+  gameState = 'playing';
+  overlay.classList.add('hidden');
+}
+
+startBtn.addEventListener('click', () => {
+  if (gameState === 'victory') {
+    startGame(0);
+  } else {
+    startGame(currentStageIdx);
+  }
+});
+
+function rectIntersect(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function damagePlayer(knockbackX = 0) {
+  if (player.invulnTimer > 0 || gameState !== 'playing') return;
+  player.hp--;
+  player.invulnTimer = 75;
+  player.vx = knockbackX;
+  player.vy = -7;
+  camera.shake = 12;
+  playSound('hurt');
+  spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#ff5252', 20, 5);
+  updateHUD();
+
+  if (player.hp <= 0) {
+    gameState = 'gameover';
+    overlayTitle.textContent = '빛이 사그라들었습니다';
+    overlayDesc.innerHTML = '어둠의 기운에 휩쓸렸지만, 숲의 정령은 다시 깨어날 수 있습니다.';
+    startBtn.textContent = '다시 도전하기';
+    overlay.classList.remove('hidden');
+  }
+}
+
+function update() {
+  if (gameState !== 'playing') {
+    for (const k in justPressed) justPressed[k] = false;
+    return;
+  }
+
+  // --- 플레이어 조작 ---
+  const moveLeft = keys['ArrowLeft'] || keys['KeyA'];
+  const moveRight = keys['ArrowRight'] || keys['KeyD'];
+  const jumpPressed = justPressed['Space'] || justPressed['ArrowUp'] || justPressed['KeyW'];
+  const dashPressed = justPressed['ShiftLeft'] || justPressed['ShiftRight'] || justPressed['KeyK'] || justPressed['KeyX'];
+  const attackPressed = justPressed['KeyJ'] || justPressed['KeyZ'];
+
+  if (player.invulnTimer > 0) player.invulnTimer--;
+  if (player.dashCooldown > 0) player.dashCooldown--;
+  if (player.attackCooldown > 0) player.attackCooldown--;
+
+  // 대시 발동
+  if (dashPressed && player.canDash && player.dashCooldown <= 0 && player.dashTimer <= 0) {
+    player.dashTimer = 11;
+    player.dashCooldown = 28;
+    player.canDash = false;
+    player.vx = player.facing * 14.5;
+    player.vy = 0;
+    playSound('dash');
+    spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#80deea', 14, 4);
+  }
+
+  if (player.dashTimer > 0) {
+    player.dashTimer--;
+    player.vy = 0;
+    if (player.dashTimer % 2 === 0) {
+      spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#00e5ff', 3, 1.5);
+    }
+  } else {
+    // 좌우 가속도
+    const accel = player.onGround ? 0.85 : 0.6;
+    const maxSpeed = 5.4;
+    if (moveLeft) {
+      player.vx = Math.max(-maxSpeed, player.vx - accel);
+      player.facing = -1;
+    } else if (moveRight) {
+      player.vx = Math.min(maxSpeed, player.vx + accel);
+      player.facing = 1;
+    } else {
+      player.vx *= player.onGround ? 0.76 : 0.9;
+      if (Math.abs(player.vx) < 0.1) player.vx = 0;
+    }
+
+    // 중력 및 벽 타기 슬라이드
+    player.vy += 0.52;
+    if (player.onWall !== 0 && !player.onGround && player.vy > 2.2) {
+      player.vy = 2.2;
+      if (Math.random() < 0.35) {
+        spawnParticles(
+          player.onWall === 1 ? player.x + player.w : player.x,
+          player.y + player.h * 0.7,
+          '#b2ebf2', 1, 1
+        );
+      }
+    }
+    if (player.vy > 14) player.vy = 14;
+  }
+
+  // 점프 / 벽 점프 / 이단 점프
+  if (jumpPressed) {
+    if (player.onGround) {
+      player.vy = -11.2;
+      player.onGround = false;
+      player.jumpsLeft = 1;
+      playSound('jump');
+      spawnParticles(player.x + player.w / 2, player.y + player.h, '#e0f7fa', 10, 3);
+    } else if (player.onWall !== 0) {
+      player.vy = -10.6;
+      player.vx = -player.onWall * 7.8;
+      player.facing = -player.onWall;
+      player.onWall = 0;
+      player.jumpsLeft = 1;
+      player.canDash = true;
+      playSound('jump');
+      spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#80deea', 12, 3.5);
+    } else if (player.jumpsLeft > 0) {
+      player.vy = -10.2;
+      player.jumpsLeft--;
+      player.dashTimer = 0;
+      playSound('jump');
+      spawnParticles(player.x + player.w / 2, player.y + player.h, '#00e5ff', 14, 3.5);
+    }
+  }
+
+  // 정령의 불꽃 (빛 구체 발사)
+  if (attackPressed && player.attackCooldown <= 0) {
+    player.attackCooldown = 16;
+    playSound('attack');
+    // 가장 가까운 적을 살짝 유도하거나 바라보는 방향으로 발사
+    let vx = player.facing * 10.5;
+    let vy = 0;
+    let nearest = null;
+    let bestDist = 280;
+    for (const enemy of level.enemies) {
+      const dx = (enemy.x + enemy.w / 2) - (player.x + player.w / 2);
+      const dy = (enemy.y + enemy.h / 2) - (player.y + player.h / 2);
+      const dist = Math.hypot(dx, dy);
+      if (dist < bestDist && Math.sign(dx) === player.facing) {
+        bestDist = dist;
+        nearest = { dx, dy, dist };
+      }
+    }
+    if (nearest) {
+      vx = (nearest.dx / nearest.dist) * 11;
+      vy = (nearest.dy / nearest.dist) * 11;
+    }
+
+    projectiles.push({
+      x: player.x + player.w / 2 + player.facing * 12,
+      y: player.y + player.h / 2 - 2,
+      vx, vy,
+      life: 32
+    });
+    spawnParticles(player.x + player.w / 2 + player.facing * 12, player.y + player.h / 2, '#ffffff', 6, 2);
+  }
+
+  // --- X축 이동 및 충돌 ---
+  player.x += player.vx;
+  player.onWall = 0;
+  for (const plat of level.platforms) {
+    if (rectIntersect(player, plat)) {
+      if (player.vx > 0) {
+        player.x = plat.x - player.w;
+        player.vx = 0;
+        if (plat.type === 'wall') player.onWall = 1;
+      } else if (player.vx < 0) {
+        player.x = plat.x + plat.w;
+        player.vx = 0;
+        if (plat.type === 'wall') player.onWall = -1;
+      }
+    }
+  }
+
+  // --- Y축 이동 및 충돌 ---
+  player.y += player.vy;
+  player.onGround = false;
+  for (const plat of level.platforms) {
+    if (rectIntersect(player, plat)) {
+      if (player.vy > 0) {
+        player.y = plat.y - player.h;
+        player.vy = 0;
+        player.onGround = true;
+        player.jumpsLeft = 2;
+        player.canDash = true;
+      } else if (player.vy < 0) {
+        player.y = plat.y + plat.h;
+        player.vy = 0;
+      }
+    }
+  }
+
+  // 추락 체크
+  if (player.y > level.height + 60) {
+    damagePlayer(0);
+    if (player.hp > 0) {
+      player.x = level.spawn.x;
+      player.y = level.spawn.y;
+      player.vx = 0;
+      player.vy = 0;
+    }
+  }
+
+  // 잔상 업데이트
+  player.trail.unshift({ x: player.x + player.w / 2, y: player.y + player.h / 2 });
+  if (player.trail.length > 10) player.trail.pop();
+
+  // --- 가시 함정 충돌 ---
+  for (const haz of level.hazards) {
+    if (rectIntersect(player, haz)) {
+      damagePlayer(-player.facing * 5);
+    }
+  }
+
+  // --- 빛의 조각 수집 ---
+  for (const shard of level.shards) {
+    shard.bob += 0.06;
+    if (!shard.collected) {
+      const dist = Math.hypot((player.x + player.w / 2) - shard.x, (player.y + player.h / 2) - shard.y);
+      if (dist < 34) {
+        shard.collected = true;
+        player.shardsCollected++;
+        if (player.hp < player.maxHp) player.hp++;
+        playSound('collect');
+        spawnParticles(shard.x, shard.y, '#fff59d', 24, 5);
+        updateHUD();
+      }
+    }
+  }
+
+  // --- 정령의 불꽃(투사체) 업데이트 ---
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+    spawnParticles(p.x, p.y, '#80deea', 1, 0.8);
+
+    let hit = false;
+    for (let j = level.enemies.length - 1; j >= 0; j--) {
+      const e = level.enemies[j];
+      if (p.x > e.x - 6 && p.x < e.x + e.w + 6 && p.y > e.y - 6 && p.y < e.y + e.h + 6) {
+        e.hp--;
+        e.flash = 8;
+        hit = true;
+        spawnParticles(p.x, p.y, '#ce93d8', 12, 3.5);
+        if (e.hp <= 0) {
+          spawnParticles(e.x + e.w / 2, e.y + e.h / 2, '#ea80fc', 24, 5);
+          level.enemies.splice(j, 1);
+        }
+        break;
+      }
+    }
+
+    if (hit || p.life <= 0) {
+      projectiles.splice(i, 1);
+    }
+  }
+
+  // --- 어둠의 정령(적) 업데이트 ---
+  for (const enemy of level.enemies) {
+    enemy.x += enemy.speed * enemy.dir;
+    if (enemy.x <= enemy.minX) {
+      enemy.x = enemy.minX;
+      enemy.dir = 1;
+    } else if (enemy.x + enemy.w >= enemy.maxX) {
+      enemy.x = enemy.maxX - enemy.w;
+      enemy.dir = -1;
+    }
+    if (enemy.flash > 0) enemy.flash--;
+
+    if (rectIntersect(player, enemy)) {
+      const kb = (player.x < enemy.x) ? -6 : 6;
+      damagePlayer(kb);
+    }
+  }
+
+  // --- 고대의 성소(포탈) 도달 판정 ---
+  const portalDist = Math.hypot(
+    (player.x + player.w / 2) - level.portal.x,
+    (player.y + player.h / 2) - level.portal.y
+  );
+  if (portalDist < 48 && player.shardsCollected >= level.shards.length) {
+    playSound('clear');
+    spawnParticles(level.portal.x, level.portal.y, '#00e5ff', 40, 6);
+    if (currentStageIdx + 1 < STAGES.length) {
+      loadStage(currentStageIdx + 1);
+    } else {
+      gameState = 'victory';
+      overlayTitle.textContent = '숲에 빛이 돌아왔습니다!';
+      overlayDesc.innerHTML = '모든 빛의 조각을 되찾아 어둠을 몰아내고 숲의 평화를 지켰습니다.';
+      startBtn.textContent = '처음부터 다시 플레이';
+      overlay.classList.remove('hidden');
+    }
+  }
+
+  // --- 파티클 & 반딧불이 업데이트 ---
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx;
+    pt.y += pt.vy;
+    pt.life -= pt.decay;
+    if (pt.life <= 0) particles.splice(i, 1);
+  }
+
+  for (const f of fireflies) {
+    f.x += f.vx;
+    f.y += f.vy;
+    f.phase += 0.04;
+    if (f.x < 0) f.x += canvas.width;
+    if (f.x > canvas.width) f.x -= canvas.width;
+    if (f.y < 0) f.y += canvas.height;
+    if (f.y > canvas.height) f.y -= canvas.height;
+  }
+
+  // --- 부드러운 카메라 추적 ---
+  const targetX = player.x + player.w / 2 - canvas.width * 0.42;
+  const targetY = player.y + player.h / 2 - canvas.height * 0.55;
+  camera.x += (targetX - camera.x) * 0.1;
+  camera.y += (targetY - camera.y) * 0.1;
+  camera.x = Math.max(0, Math.min(level.width - canvas.width, camera.x));
+  camera.y = Math.max(0, Math.min(level.height - canvas.height, camera.y));
+  if (camera.shake > 0) camera.shake *= 0.85;
+
+  for (const k in justPressed) justPressed[k] = false;
+}
+
+function drawBackground() {
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  grad.addColorStop(0, level ? level.bgTop : '#051024');
+  grad.addColorStop(1, level ? level.bgBottom : '#0c2b3d');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 원경 실루엣 거목 (패럴랙스 스크롤)
+  ctx.fillStyle = 'rgba(4, 14, 28, 0.55)';
+  for (let i = 0; i < 8; i++) {
+    const treeX = ((i * 260 - camera.x * 0.22) % 2080 + 2080) % 2080 - 150;
+    ctx.fillRect(treeX, 60, 48 + (i % 3) * 18, canvas.height);
+    // 나뭇가지 느낌의 아치
+    ctx.beginPath();
+    ctx.arc(treeX + 24, 120 + (i % 2) * 50, 110, 0, Math.PI, true);
+    ctx.fill();
+  }
+
+  // 신비한 빛줄기 (God rays)
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 4; i++) {
+    const rayX = ((i * 380 - camera.x * 0.15) % 1520 + 1520) % 1520 - 100;
+    const rayGrad = ctx.createLinearGradient(rayX, 0, rayX + 140, canvas.height);
+    rayGrad.addColorStop(0, 'rgba(0, 229, 255, 0.07)');
+    rayGrad.addColorStop(1, 'rgba(0, 229, 255, 0)');
+    ctx.fillStyle = rayGrad;
+    ctx.beginPath();
+    ctx.moveTo(rayX, 0);
+    ctx.lineTo(rayX + 90, 0);
+    ctx.lineTo(rayX + 240, canvas.height);
+    ctx.lineTo(rayX + 80, canvas.height);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 반딧불이
+  for (const f of fireflies) {
+    const alpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(f.phase));
+    const px = ((f.x - camera.x * f.depth) % canvas.width + canvas.width) % canvas.width;
+    const py = ((f.y - camera.y * f.depth) % canvas.height + canvas.height) % canvas.height;
+    ctx.fillStyle = `rgba(178, 235, 242, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(px, py, f.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function draw() {
+  drawBackground();
+  if (!level) return;
+
+  ctx.save();
+  const shakeX = camera.shake > 0.3 ? (Math.random() - 0.5) * camera.shake : 0;
+  const shakeY = camera.shake > 0.3 ? (Math.random() - 0.5) * camera.shake : 0;
+  ctx.translate(-camera.x + shakeX, -camera.y + shakeY);
+
+  // --- 지형 및 발판 렌더링 ---
+  for (const plat of level.platforms) {
+    if (plat.x + plat.w < camera.x - 50 || plat.x > camera.x + canvas.width + 50) continue;
+
+    // 어두운 바위/나무 몸통
+    ctx.fillStyle = '#091829';
+    ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+
+    // 테두리 윤곽
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+
+    // 발광 이끼 상단 라인
+    if (plat.type === 'moss' || plat.type === 'branch') {
+      const mossGrad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + 8);
+      mossGrad.addColorStop(0, level.accent);
+      mossGrad.addColorStop(1, 'rgba(0, 229, 255, 0)');
+      ctx.fillStyle = mossGrad;
+      ctx.fillRect(plat.x, plat.y, plat.w, 8);
+    }
+    // 벽 점프 가능 벽면 발광 표시
+    if (plat.type === 'wall') {
+      ctx.fillStyle = 'rgba(128, 222, 234, 0.35)';
+      ctx.fillRect(plat.x, plat.y, 4, plat.h);
+      ctx.fillRect(plat.x + plat.w - 4, plat.y, 4, plat.h);
+    }
+  }
+
+  // --- 어둠의 가시 함정 ---
+  for (const haz of level.hazards) {
+    ctx.fillStyle = '#ff1744';
+    ctx.shadowColor = '#ff1744';
+    ctx.shadowBlur = 10;
+    const spikeW = 14;
+    const count = Math.floor(haz.w / spikeW);
+    for (let i = 0; i < count; i++) {
+      const sx = haz.x + i * spikeW;
+      ctx.beginPath();
+      ctx.moveTo(sx, haz.y + haz.h);
+      ctx.lineTo(sx + spikeW / 2, haz.y);
+      ctx.lineTo(sx + spikeW, haz.y + haz.h);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+  }
+
+  // --- 고대의 성소 (포탈) ---
+  const allCollected = player.shardsCollected >= level.shards.length;
+  const px = level.portal.x;
+  const py = level.portal.y;
+  ctx.save();
+  ctx.translate(px, py);
+  const pulse = 1 + 0.08 * Math.sin(Date.now() * 0.005);
+  ctx.scale(pulse, pulse);
+
+  // 아치형 석조 문
+  ctx.strokeStyle = allCollected ? '#00e5ff' : 'rgba(128, 222, 234, 0.35)';
+  ctx.lineWidth = 5;
+  ctx.shadowColor = allCollected ? '#00e5ff' : 'transparent';
+  ctx.shadowBlur = allCollected ? 22 : 0;
+  ctx.beginPath();
+  ctx.arc(0, 0, 36, Math.PI, 0);
+  ctx.lineTo(36, 44);
+  ctx.moveTo(-36, 0);
+  ctx.lineTo(-36, 44);
+  ctx.stroke();
+
+  // 내부 빛의 소용돌이
+  const portalGrad = ctx.createRadialGradient(0, 10, 4, 0, 10, 38);
+  portalGrad.addColorStop(0, allCollected ? 'rgba(255, 255, 255, 0.9)' : 'rgba(128, 222, 234, 0.15)');
+  portalGrad.addColorStop(0.6, allCollected ? 'rgba(0, 229, 255, 0.5)' : 'rgba(0, 229, 255, 0.05)');
+  portalGrad.addColorStop(1, 'rgba(0, 229, 255, 0)');
+  ctx.fillStyle = portalGrad;
+  ctx.beginPath();
+  ctx.arc(0, 10, 38, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  if (!allCollected) {
+    ctx.fillStyle = 'rgba(224, 247, 250, 0.75)';
+    ctx.font = '13px Malgun Gothic';
+    ctx.textAlign = 'center';
+    ctx.fillText(`빛의 조각 ${level.shards.length - player.shardsCollected}개 더 필요`, px, py - 52);
+  }
+
+  // --- 빛의 조각 렌더링 ---
+  for (const shard of level.shards) {
+    if (shard.collected) continue;
+    const sy = shard.y + Math.sin(shard.bob) * 6;
+    ctx.save();
+    ctx.translate(shard.x, sy);
+    ctx.shadowColor = '#fff59d';
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(0, -13);
+    ctx.lineTo(9, 0);
+    ctx.lineTo(0, 13);
+    ctx.lineTo(-9, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // --- 어둠의 정령 (적) ---
+  for (const enemy of level.enemies) {
+    ctx.save();
+    const cx = enemy.x + enemy.w / 2;
+    const cy = enemy.y + enemy.h / 2;
+    ctx.shadowColor = '#aa00ff';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = enemy.flash > 0 ? '#ffffff' : '#2a0845';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 붉은 눈빛
+    ctx.fillStyle = '#ff1744';
+    ctx.beginPath();
+    ctx.arc(cx + enemy.dir * 5 - 3, cy - 2, 2.5, 0, Math.PI * 2);
+    ctx.arc(cx + enemy.dir * 5 + 4, cy - 2, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // --- 정령의 불꽃 (투사체) ---
+  for (const p of projectiles) {
+    ctx.save();
+    ctx.shadowColor = '#00e5ff';
+    ctx.shadowBlur = 15;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // --- 플레이어 (빛의 정령) ---
+  if (player.invulnTimer % 6 < 4) {
+    // 빛의 꼬리 잔상
+    for (let i = 0; i < player.trail.length; i++) {
+      const t = player.trail[i];
+      const ratio = 1 - i / player.trail.length;
+      ctx.fillStyle = `rgba(0, 229, 255, ${ratio * 0.25})`;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, 10 * ratio, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const pcx = player.x + player.w / 2;
+    const pcy = player.y + player.h / 2;
+    ctx.save();
+    ctx.shadowColor = '#00e5ff';
+    ctx.shadowBlur = 22;
+    ctx.fillStyle = '#ffffff';
+
+    // 몸통
+    ctx.beginPath();
+    ctx.ellipse(pcx, pcy + 3, 10, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 머리
+    ctx.beginPath();
+    ctx.arc(pcx + player.facing * 2, pcy - 9, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 길게 뻗은 귀 (오리 느낌의 실루엣)
+    ctx.beginPath();
+    ctx.ellipse(pcx - player.facing * 7, pcy - 15, 8, 3.2, player.facing * -0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(pcx - player.facing * 4, pcy - 18, 7, 2.8, player.facing * -0.65, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 빛나는 푸른 눈
+    ctx.fillStyle = '#00b8d4';
+    ctx.beginPath();
+    ctx.arc(pcx + player.facing * 6, pcy - 9, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // --- 파티클 ---
+  for (const pt of particles) {
+    ctx.globalAlpha = Math.max(0, pt.life);
+    ctx.fillStyle = pt.color;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+updateHUD();
+loop();
+</script>
+</body>
+</html>

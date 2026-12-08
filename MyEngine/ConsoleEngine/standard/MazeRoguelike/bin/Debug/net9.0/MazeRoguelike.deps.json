@@ -1,0 +1,23 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v9.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v9.0": {
+      "MazeRoguelike/1.0.0": {
+        "runtime": {
+          "MazeRoguelike.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "MazeRoguelike/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

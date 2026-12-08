@@ -1,0 +1,15 @@
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\bin\Debug\net9.0\MazeRoguelike.exe
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\bin\Debug\net9.0\MazeRoguelike.deps.json
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\bin\Debug\net9.0\MazeRoguelike.runtimeconfig.json
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\bin\Debug\net9.0\MazeRoguelike.dll
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\bin\Debug\net9.0\MazeRoguelike.pdb
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\obj\Debug\net9.0\MazeRoguelike.GeneratedMSBuildEditorConfig.editorconfig
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\obj\Debug\net9.0\MazeRoguelike.AssemblyInfoInputs.cache
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\obj\Debug\net9.0\MazeRoguelike.AssemblyInfo.cs
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\obj\Debug\net9.0\MazeRoguelike.csproj.CoreCompileInputs.cache
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\obj\Debug\net9.0\MazeRoguelike.sourcelink.json
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\obj\Debug\net9.0\MazeRoguelike.dll
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\obj\Debug\net9.0\refint\MazeRoguelike.dll
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\obj\Debug\net9.0\MazeRoguelike.pdb
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\obj\Debug\net9.0\MazeRoguelike.genruntimeconfig.cache
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\MazeRoguelike\obj\Debug\net9.0\ref\MazeRoguelike.dll

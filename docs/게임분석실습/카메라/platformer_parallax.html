@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Parallax Scrolling Platformer</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0f101a;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            color: #cdd6f4;
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+            overflow: hidden;
+        }
+        canvas {
+            background-color: #11111b;
+            border: 2px solid #89b4fa;
+            border-radius: 8px;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.7);
+        }
+        .controls {
+            margin-top: 14px;
+            font-size: 14px;
+            color: #bac2de;
+            text-align: center;
+            line-height: 1.6;
+        }
+        kbd {
+            background-color: #313244;
+            border-radius: 4px;
+            padding: 2px 6px;
+            font-size: 12px;
+            color: #f5e0dc;
+            border: 1px solid #45475a;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas" width="900" height="500"></canvas>
+    <div class="controls">
+        이동: <kbd>←</kbd> <kbd>→</kbd> 또는 <kbd>A</kbd> <kbd>D</kbd> &nbsp;|&nbsp;
+        점프(2단 가능): <kbd>Space</kbd> / <kbd>W</kbd> / <kbd>↑</kbd> &nbsp;|&nbsp;
+        데드존 가이드: <kbd>T</kbd> &nbsp;|&nbsp;
+        위치 초기화: <kbd>R</kbd>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 1. 월드 공간 설정 (경계 제한 없이 확장 가능)
+        const world = {
+            width: 3000,
+            height: 1200,
+            gravity: 0.6
+        };
+
+        // 2. 플레이어 객체 (월드 좌표 기준)
+        const player = {
+            startX: 200,
+            startY: 850,
+            x: 200,
+            y: 850,
+            width: 34,
+            height: 46,
+            vx: 0,
+            vy: 0,
+            speed: 6,
+            jumpPower: -13.5,
+            jumpCount: 0,
+            maxJumps: 2,
+            isGrounded: false,
+            color: '#f38ba8'
+        };
+
+        // 3. 카메라 객체 (데드존 + 스무싱 + 월드 경계 제한 해제)
+        const camera = {
+            x: 0,
+            y: 550,
+            width: canvas.width,
+            height: canvas.height,
+            deadzoneWidth: 220,
+            deadzoneHeight: 140,
+            smoothSpeed: 0.08,
+            showDeadzone: false,
+
+            getDeadzoneRect: function() {
+                return {
+                    left: this.x + (this.width - this.deadzoneWidth) / 2,
+                    right: this.x + (this.width + this.deadzoneWidth) / 2,
+                    top: this.y + (this.height - this.deadzoneHeight) / 2,
+                    bottom: this.y + (this.height + this.deadzoneHeight) / 2
+                };
+            },
+
+            follow: function(target) {
+                const dz = this.getDeadzoneRect();
+                let targetX = this.x;
+                let targetY = this.y;
+
+                // 데드존 경계를 벗어날 때 목표 카메라 좌표 갱신
+                if (target.x < dz.left) {
+                    targetX = target.x - (this.width - this.deadzoneWidth) / 2;
+                } else if (target.x + target.width > dz.right) {
+                    targetX = (target.x + target.width) - (this.width + this.deadzoneWidth) / 2;
+                }
+
+                if (target.y < dz.top) {
+                    targetY = target.y - (this.height - this.deadzoneHeight) / 2;
+                } else if (target.y + target.height > dz.bottom) {
+                    targetY = (target.y + target.height) - (this.height + this.deadzoneHeight) / 2;
+                }
+
+                // 선형 보간(Lerp) 스무싱 적용 (월드 경계 Clamping 제거로 자유롭게 넘어감)
+                this.x += (targetX - this.x) * this.smoothSpeed;
+                this.y += (targetY - this.y) * this.smoothSpeed;
+            }
+        };
+
+        // 4. 다중 레이어 패럴랙스 배경 데이터 생성
+        // 별 데이터 (매우 느리게 이동: parallax = 0.05)
+        const stars = [];
+        for (let i = 0; i < 140; i++) {
+            stars.push({
+                x: Math.random() * 4000 - 1000,
+                y: Math.random() * 800 - 200,
+                size: Math.random() * 2 + 0.8,
+                alpha: Math.random() * 0.7 + 0.3,
+                twinkleSpeed: Math.random() * 0.03 + 0.01
+            });
+        }
+
+        // 부유 섬 / 구름 데이터 (느리게 이동: parallax = 0.15)
+        const clouds = [];
+        for (let i = 0; i < 18; i++) {
+            clouds.push({
+                x: i * 450 - 800,
+                y: 250 + Math.sin(i * 1.7) * 180,
+                width: 140 + (i % 3) * 50,
+                height: 36 + (i % 2) * 14
+            });
+        }
+
+        // 5. 월드 내 지형(플랫폼) 데이터 (경계 밖 확장 구간 포함)
+        const platforms = [
+            // 메인 지대
+            { x: -1200, y: 1100, width: 5600, height: 120, color: '#313244', topColor: '#74c7ec' },
+            // 공중 발판 및 산책로
+            { x: -700, y: 950, width: 220, height: 22, color: '#45475a', topColor: '#cba6f7' },
+            { x: -350, y: 820, width: 200, height: 22, color: '#45475a', topColor: '#cba6f7' },
+            { x: 350, y: 970, width: 200, height: 22, color: '#45475a', topColor: '#89b4fa' },
+            { x: 650, y: 850, width: 220, height: 22, color: '#45475a', topColor: '#89b4fa' },
+            { x: 980, y: 730, width: 240, height: 22, color: '#45475a', topColor: '#89b4fa' },
+            { x: 1320, y: 630, width: 260, height: 22, color: '#45475a', topColor: '#a6e3a1' },
+            { x: 1680, y: 550, width: 220, height: 22, color: '#45475a', topColor: '#a6e3a1' },
+            { x: 2020, y: 680, width: 250, height: 22, color: '#45475a', topColor: '#f9e2af' },
+            { x: 2380, y: 540, width: 220, height: 22, color: '#45475a', topColor: '#f9e2af' },
+            { x: 2720, y: 420, width: 280, height: 22, color: '#45475a', topColor: '#fab387' },
+            // 월드 경계(x=3000) 너머의 추가 감상 발판
+            { x: 3120, y: 340, width: 260, height: 22, color: '#45475a', topColor: '#f38ba8' },
+            { x: 3500, y: 480, width: 300, height: 22, color: '#45475a', topColor: '#f38ba8' }
+        ];
+
+        // 배경 나무/실루엣 장식 (월드 공간 전경 요소)
+        const trees = [
+            -800, -450, 120, 480, 890, 1450, 1850, 2250, 2850, 3300, 3800
+        ];
+
+        // 키보드 입력 처리
+        const keys = {};
+        window.addEventListener('keydown', (e) => {
+            if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+                e.preventDefault();
+            }
+
+            // 점프 (2단 점프 지원)
+            if ((e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') && !keys[e.code]) {
+                if (player.isGrounded || player.jumpCount < player.maxJumps) {
+                    player.vy = player.jumpPower;
+                    player.isGrounded = false;
+                    player.jumpCount++;
+                }
+            }
+
+            // 데드존 가이드 토글
+            if (e.code === 'KeyT' && !keys[e.code]) {
+                camera.showDeadzone = !camera.showDeadzone;
+            }
+
+            // 위치 초기화
+            if (e.code === 'KeyR' && !keys[e.code]) {
+                player.x = player.startX;
+                player.y = player.startY;
+                player.vx = 0;
+                player.vy = 0;
+            }
+
+            keys[e.code] = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        // 물리 업데이트
+        function update() {
+            if (keys['ArrowLeft'] || keys['KeyA']) {
+                player.vx = -player.speed;
+            } else if (keys['ArrowRight'] || keys['KeyD']) {
+                player.vx = player.speed;
+            } else {
+                player.vx = 0;
+            }
+
+            player.vy += world.gravity;
+
+            // X축 이동 (벽 경계 제한 없음)
+            player.x += player.vx;
+
+            // Y축 이동
+            player.y += player.vy;
+            player.isGrounded = false;
+
+            // 플랫폼 충돌 감지
+            for (let plat of platforms) {
+                if (
+                    player.x < plat.x + plat.width &&
+                    player.x + player.width > plat.x &&
+                    player.y < plat.y + plat.height &&
+                    player.y + player.height > plat.y
+                ) {
+                    if (player.vy > 0 && player.y + player.height - player.vy <= plat.y + 8) {
+                        player.y = plat.y - player.height;
+                        player.vy = 0;
+                        player.isGrounded = true;
+                        player.jumpCount = 0;
+                    } else if (player.vy < 0 && player.y - player.vy >= plat.y + plat.height - 8) {
+                        player.y = plat.y + plat.height;
+                        player.vy = 0;
+                    }
+                }
+            }
+
+            // 추락 시 자동 복귀
+            if (player.y > 1800) {
+                player.x = player.startX;
+                player.y = player.startY;
+                player.vy = 0;
+            }
+
+            camera.follow(player);
+        }
+
+        // 패럴랙스 산맥 레이어 그리기 헬퍼 함수
+        function drawMountainLayer(parallaxX, parallaxY, baseHeight, amplitude, frequency, color, ridgeColor) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height);
+
+            const step = 20;
+            for (let screenX = 0; screenX <= canvas.width + step; screenX += step) {
+                const worldSampleX = screenX + camera.x * parallaxX;
+                const yOffset =
+                    Math.sin(worldSampleX * frequency) * amplitude +
+                    Math.cos(worldSampleX * frequency * 2.3) * (amplitude * 0.45) +
+                    Math.sin(worldSampleX * frequency * 0.5) * (amplitude * 0.6);
+
+                const drawY = baseHeight - camera.y * parallaxY + yOffset;
+                ctx.lineTo(screenX, drawY);
+            }
+
+            ctx.lineTo(canvas.width, canvas.height);
+            ctx.closePath();
+            ctx.fillStyle = color;
+            ctx.fill();
+
+            if (ridgeColor) {
+                ctx.strokeStyle = ridgeColor;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // 패럴랙스 배경 전체 렌더링
+        function drawParallaxBackground(time) {
+            // Layer 0: 밤하늘 그라데이션 (고정 배경)
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            skyGrad.addColorStop(0, '#090a14');
+            skyGrad.addColorStop(0.5, '#18192e');
+            skyGrad.addColorStop(1, '#2b2440');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Layer 1: 보름달 & 후광 (Parallax: 0.03 - 아주 천천히 따라옴)
+            const moonX = 720 - camera.x * 0.03;
+            const moonY = 130 - camera.y * 0.03;
+            const moonGlow = ctx.createRadialGradient(moonX, moonY, 15, moonX, moonY, 110);
+            moonGlow.addColorStop(0, 'rgba(249, 226, 175, 0.45)');
+            moonGlow.addColorStop(0.5, 'rgba(249, 226, 175, 0.12)');
+            moonGlow.addColorStop(1, 'rgba(249, 226, 175, 0)');
+            ctx.fillStyle = moonGlow;
+            ctx.beginPath();
+            ctx.arc(moonX, moonY, 110, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#f9e2af';
+            ctx.beginPath();
+            ctx.arc(moonX, moonY, 34, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Layer 2: 반짝이는 별무리 (Parallax: 0.06)
+            for (let star of stars) {
+                // 화면 루핑 처리로 어느 방향으로 무한히 가도 별이 보이도록 설정
+                const spanW = 1600;
+                const spanH = 900;
+                let sx = ((star.x - camera.x * 0.06) % spanW + spanW) % spanW - 200;
+                let sy = ((star.y - camera.y * 0.06) % spanH + spanH) % spanH - 100;
+
+                const twinkle = 0.5 + 0.5 * Math.sin(time * star.twinkleSpeed + star.x);
+                ctx.fillStyle = `rgba(205, 214, 244, ${star.alpha * twinkle})`;
+                ctx.beginPath();
+                ctx.arc(sx, sy, star.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Layer 3: 원경 거대 설산 (Parallax: 0.15)
+            drawMountainLayer(0.15, 0.12, 340, 75, 0.0022, '#1e2038', 'rgba(137, 180, 250, 0.25)');
+
+            // Layer 4: 은은한 구름띠 (Parallax: 0.22)
+            ctx.fillStyle = 'rgba(180, 190, 254, 0.09)';
+            for (let cloud of clouds) {
+                const span = 3600;
+                const cx = ((cloud.x - camera.x * 0.22 + time * 0.015) % span + span) % span - 400;
+                const cy = cloud.y - camera.y * 0.18;
+                ctx.beginPath();
+                ctx.roundRect(cx, cy, cloud.width, cloud.height, 20);
+                ctx.fill();
+            }
+
+            // Layer 5: 중경 능선 (Parallax: 0.35)
+            drawMountainLayer(0.35, 0.25, 430, 55, 0.004, '#18192b', 'rgba(203, 166, 247, 0.2)');
+
+            // Layer 6: 근경 언덕 실루엣 (Parallax: 0.60)
+            drawMountainLayer(0.60, 0.45, 540, 40, 0.0065, '#131422', 'rgba(116, 199, 236, 0.18)');
+        }
+
+        // 화면 전체 렌더링
+        function draw(time) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. 다층 패럴랙스 배경 그리기
+            drawParallaxBackground(time);
+
+            // 2. 월드 공간 (Parallax: 1.0 - 실제 카메라 좌표)
+            ctx.save();
+            ctx.translate(-camera.x, -camera.y);
+
+            // 기존 월드 경계 참고선 (점선으로만 표시, 이동 제한 없음)
+            ctx.save();
+            ctx.strokeStyle = 'rgba(243, 139, 168, 0.35)';
+            ctx.setLineDash([8, 8]);
+            ctx.lineWidth = 2;
+            ctx.strokeRect(0, 0, world.width, world.height);
+            ctx.restore();
+
+            // 월드 전경 실루엣 나무 (Parallax 1.0)
+            for (let tx of trees) {
+                ctx.fillStyle = '#232538';
+                ctx.fillRect(tx - 6, 1020, 12, 80);
+                ctx.beginPath();
+                ctx.moveTo(tx, 930);
+                ctx.lineTo(tx - 35, 1030);
+                ctx.lineTo(tx + 35, 1030);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(tx, 900);
+                ctx.lineTo(tx - 26, 980);
+                ctx.lineTo(tx + 26, 980);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // 플랫폼 그리기
+            for (let plat of platforms) {
+                ctx.fillStyle = plat.color;
+                ctx.beginPath();
+                ctx.roundRect(plat.x, plat.y, plat.width, plat.height, 4);
+                ctx.fill();
+
+                // 플랫폼 상단 잔디/네온 하이라이트
+                ctx.fillStyle = plat.topColor;
+                ctx.beginPath();
+                ctx.roundRect(plat.x, plat.y, plat.width, 5, [4, 4, 0, 0]);
+                ctx.fill();
+            }
+
+            // 플레이어 그리기
+            ctx.fillStyle = player.color;
+            ctx.beginPath();
+            ctx.roundRect(player.x, player.y, player.width, player.height, 6);
+            ctx.fill();
+
+            // 플레이어 눈 (진행 방향 표시)
+            ctx.fillStyle = '#11111b';
+            const eyeOffsetX = player.vx < 0 ? 6 : 20;
+            ctx.fillRect(player.x + eyeOffsetX, player.y + 12, 4, 6);
+            ctx.fillRect(player.x + eyeOffsetX + 7, player.y + 12, 4, 6);
+
+            // 데드존 가이드 표시 (T키 토글)
+            if (camera.showDeadzone) {
+                const dz = camera.getDeadzoneRect();
+                ctx.strokeStyle = 'rgba(166, 227, 161, 0.7)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([6, 4]);
+                ctx.strokeRect(dz.left, dz.top, camera.deadzoneWidth, camera.deadzoneHeight);
+                ctx.setLineDash([]);
+            }
+
+            ctx.restore();
+
+            // 3. 상단 HUD (스크린 좌표 고정)
+            ctx.fillStyle = 'rgba(17, 17, 27, 0.65)';
+            ctx.beginPath();
+            ctx.roundRect(12, 12, 310, 62, 8);
+            ctx.fill();
+
+            ctx.fillStyle = '#cdd6f4';
+            ctx.font = '13px monospace';
+            ctx.fillText(`Player World : (${Math.round(player.x)}, ${Math.round(player.y)})`, 24, 34);
+            ctx.fillText(`Camera Offset: (${Math.round(camera.x)}, ${Math.round(camera.y)})`, 24, 56);
+        }
+
+        // 메인 루프
+        function gameLoop(time) {
+            update();
+            draw(time || 0);
+            requestAnimationFrame(gameLoop);
+        }
+
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>

@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("FrameStatsTests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+483cad923a95f007b13b5823b2f7ed6336557c6f")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+2e73d5c22c49da4262f14d928990b4be9f7e4f7f")]
 [assembly: System.Reflection.AssemblyProductAttribute("FrameStatsTests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("FrameStatsTests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
