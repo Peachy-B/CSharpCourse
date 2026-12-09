@@ -1,0 +1,16 @@
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\bin\Debug\net9.0\cs-topdown-game-data.json
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\bin\Debug\net9.0\CsTopDownTactical.exe
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\bin\Debug\net9.0\CsTopDownTactical.deps.json
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\bin\Debug\net9.0\CsTopDownTactical.runtimeconfig.json
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\bin\Debug\net9.0\CsTopDownTactical.dll
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\bin\Debug\net9.0\CsTopDownTactical.pdb
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\obj\Debug\net9.0\CsTopDownTactical.GeneratedMSBuildEditorConfig.editorconfig
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\obj\Debug\net9.0\CsTopDownTactical.AssemblyInfoInputs.cache
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\obj\Debug\net9.0\CsTopDownTactical.AssemblyInfo.cs
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\obj\Debug\net9.0\CsTopDownTactical.csproj.CoreCompileInputs.cache
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\obj\Debug\net9.0\CsTopDownTactical.sourcelink.json
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\obj\Debug\net9.0\CsTopDownTactical.dll
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\obj\Debug\net9.0\refint\CsTopDownTactical.dll
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\obj\Debug\net9.0\CsTopDownTactical.pdb
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\obj\Debug\net9.0\CsTopDownTactical.genruntimeconfig.cache
+C:\GDV\@CSharpCourse\MyEngine\ConsoleEngine\standard\CsTopDownTactical\obj\Debug\net9.0\ref\CsTopDownTactical.dll

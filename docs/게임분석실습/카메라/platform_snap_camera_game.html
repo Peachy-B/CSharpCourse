@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Platform Snap Camera Game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: #121218;
+    color: #f0f0f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  #ui-header {
+    width: 800px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background: #1e1e28;
+    border-radius: 10px 10px 0 0;
+    border: 1px solid #323244;
+    border-bottom: none;
+  }
+  .badge {
+    background: #2b2b3d;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #8be9fd;
+  }
+  .controls-hint {
+    font-size: 13px;
+    color: #a0a0b8;
+  }
+  canvas {
+    background: linear-gradient(180deg, #161824 0%, #202436 100%);
+    border: 1px solid #323244;
+    border-radius: 0 0 10px 10px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+    display: block;
+  }
+</style>
+</head>
+<body>
+
+<div id="ui-header">
+  <div>
+    <span class="badge" id="cam-mode">카메라 모드: 플랫폼 스냅 (SNAP)</span>
+    <span class="badge" id="score-board" style="color:#50fa7b; margin-left:8px;">별: 0 / 6</span>
+  </div>
+  <div class="controls-hint">
+    이동: <b>← → / A D</b> | 점프: <b>Space / W / ↑</b> | 모드 전환: <b>C</b> | 리셋: <b>R</b>
+  </div>
+</div>
+<canvas id="gameCanvas" width="800" height="500"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const camModeBadge = document.getElementById('cam-mode');
+const scoreBoard = document.getElementById('score-board');
+
+// 게임 설정 상수
+const GRAVITY = 0.55;
+const FRICTION = 0.82;
+const MOVE_SPEED = 0.85;
+const MAX_SPEED = 5.5;
+const JUMP_FORCE = -12.5;
+
+// 카메라 상태 (Platform Snap 핵심 로직)
+const camera = {
+  x: 0,
+  y: 0,
+  targetY: 0,       // 스냅될 목표 Y 좌표 (바닥 플랫폼 기준)
+  offsetY: 360,     // 화면에서 현재 밟은 플랫폼이 위치할 기준 높이
+  snapMode: true,   // true: 플랫폼 스냅, false: 일반 추적
+  lerpSpeed: 0.08   // 스냅 보간 속도
+};
+
+// 플레이어 객체
+const player = {
+  x: 100,
+  y: 300,
+  w: 30,
+  h: 30,
+  vx: 0,
+  vy: 0,
+  grounded: false,
+  lastPlatformId: null,
+  color: '#ff79c6'
+};
+
+// 플랫폼 데이터 (계단형 및 수직 상승 구조)
+const platforms = [
+  { id: 1, x: 0,    y: 420, w: 420, h: 30, color: '#44475a', label: '시작 플랫폼 (Y: 420)' },
+  { id: 2, x: 350,  y: 330, w: 220, h: 20, color: '#6272a4', label: '플랫폼 2 (스냅!)' },
+  { id: 3, x: 120,  y: 240, w: 220, h: 20, color: '#6272a4', label: '플랫폼 3 (스냅!)' },
+  { id: 4, x: 380,  y: 150, w: 240, h: 20, color: '#6272a4', label: '플랫폼 4 (스냅!)' },
+  { id: 5, x: 650,  y: 220, w: 200, h: 20, color: '#bd93f9', label: '하강 스냅 플랫폼' },
+  { id: 6, x: 900,  y: 130, w: 220, h: 20, color: '#6272a4', label: '플랫폼 6' },
+  { id: 7, x: 680,  y: 40,  w: 200, h: 20, color: '#6272a4', label: '플랫폼 7' },
+  { id: 8, x: 420,  y: -50, w: 220, h: 20, color: '#6272a4', label: '플랫폼 8' },
+  { id: 9, x: 700,  y: -140,w: 280, h: 25, color: '#50fa7b', label: '정상 도착!' }
+];
+
+// 수집 아이템 (별)
+let stars = [];
+function initStars() {
+  stars = [
+    { x: 450, y: 295, collected: false },
+    { x: 220, y: 205, collected: false },
+    { x: 490, y: 115, collected: false },
+    { x: 740, y: 185, collected: false },
+    { x: 770, y: 5,   collected: false },
+    { x: 830, y: -175,collected: false }
+  ];
+}
+
+// 입력 처리
+const keys = {};
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'KeyC') {
+    camera.snapMode = !camera.snapMode;
+    camModeBadge.textContent = camera.snapMode
+      ? '카메라 모드: 플랫폼 스냅 (SNAP)'
+      : '카메라 모드: 실시간 Y축 추적 (FOLLOW)';
+    camModeBadge.style.color = camera.snapMode ? '#8be9fd' : '#ffb86c';
+  }
+  if (e.code === 'KeyR') {
+    resetGame();
+  }
+});
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+
+function resetGame() {
+  player.x = 100;
+  player.y = 300;
+  player.vx = 0;
+  player.vy = 0;
+  player.grounded = false;
+  player.lastPlatformId = 1;
+  camera.x = 0;
+  camera.targetY = 420 - camera.offsetY;
+  camera.y = camera.targetY;
+  initStars();
+  updateScore();
+}
+
+function updateScore() {
+  const count = stars.filter(s => s.collected).length;
+  scoreBoard.textContent = `별: ${count} / ${stars.length}`;
+}
+
+function update() {
+  // 좌우 이동
+  if (keys['ArrowLeft'] || keys['KeyA']) {
+    player.vx -= MOVE_SPEED;
+  }
+  if (keys['ArrowRight'] || keys['KeyD']) {
+    player.vx += MOVE_SPEED;
+  }
+  player.vx *= FRICTION;
+  if (Math.abs(player.vx) > MAX_SPEED) {
+    player.vx = Math.sign(player.vx) * MAX_SPEED;
+  }
+
+  // 점프
+  if ((keys['Space'] || keys['ArrowUp'] || keys['KeyW']) && player.grounded) {
+    player.vy = JUMP_FORCE;
+    player.grounded = false;
+  }
+
+  // 중력 적용
+  player.vy += GRAVITY;
+
+  // 위치 업데이트
+  player.x += player.vx;
+  player.y += player.vy;
+
+  // 바닥 낙하 시 리셋
+  if (player.y > 700) {
+    resetGame();
+    return;
+  }
+
+  // 플랫폼 충돌 검사 (단방향 상단 착지)
+  player.grounded = false;
+  for (const plat of platforms) {
+    const prevBottom = (player.y - player.vy) + player.h;
+    const currBottom = player.y + player.h;
+
+    if (
+      player.vy >= 0 &&
+      player.x + player.w > plat.x &&
+      player.x < plat.x + plat.w &&
+      prevBottom <= plat.y + 8 &&
+      currBottom >= plat.y
+    ) {
+      player.y = plat.y - player.h;
+      player.vy = 0;
+      player.grounded = true;
+
+      // 플랫폼 스냅 트리거: 새로운 플랫폼에 착지했을 때만 카메라 목표 Y 갱신
+      if (player.lastPlatformId !== plat.id) {
+        player.lastPlatformId = plat.id;
+        camera.targetY = plat.y - camera.offsetY;
+      }
+    }
+  }
+
+  // 별 수집 판정
+  for (const star of stars) {
+    if (!star.collected) {
+      const dx = (player.x + player.w / 2) - star.x;
+      const dy = (player.y + player.h / 2) - star.y;
+      if (Math.hypot(dx, dy) < 26) {
+        star.collected = true;
+        updateScore();
+      }
+    }
+  }
+
+  // 카메라 X축 부드러운 추적
+  const targetCamX = player.x + player.w / 2 - canvas.width * 0.4;
+  camera.x += (targetCamX - camera.x) * 0.1;
+
+  // 카메라 Y축 업데이트 (스냅 모드 vs 일반 추적 모드)
+  if (camera.snapMode) {
+    // 착지 시 갱신된 targetY로만 부드럽게 스냅 (공중 점프 중에는 카메라가 출렁이지 않음)
+    camera.y += (camera.targetY - camera.y) * camera.lerpSpeed;
+  } else {
+    // 일반 추적: 플레이어 Y 좌표를 실시간으로 따라감
+    const followY = player.y - camera.offsetY + 60;
+    camera.y += (followY - camera.y) * 0.1;
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.save();
+  ctx.translate(-camera.x, -camera.y);
+
+  // 배경 그리드 (카메라 움직임 체감용)
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+  ctx.lineWidth = 1;
+  const gridSize = 60;
+  const startX = Math.floor(camera.x / gridSize) * gridSize;
+  const startY = Math.floor(camera.y / gridSize) * gridSize;
+  for (let x = startX; x < camera.x + canvas.width + gridSize; x += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(x, camera.y);
+    ctx.lineTo(x, camera.y + canvas.height);
+    ctx.stroke();
+  }
+  for (let y = startY; y < camera.y + canvas.height + gridSize; y += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(camera.x, y);
+    ctx.lineTo(camera.x + canvas.width, y);
+    ctx.stroke();
+  }
+
+  // 카메라 스냅 기준선 시각화 (디버그 가이드)
+  if (camera.snapMode) {
+    const snapLineY = camera.targetY + camera.offsetY;
+    ctx.save();
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = 'rgba(139, 233, 253, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(camera.x, snapLineY);
+    ctx.lineTo(camera.x + canvas.width, snapLineY);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(139, 233, 253, 0.65)';
+    ctx.font = '12px sans-serif';
+    ctx.fillText('▲ 현재 카메라 스냅 기준 높이 (착지 시 갱신)', camera.x + 16, snapLineY - 8);
+    ctx.restore();
+  }
+
+  // 플랫폼 렌더링
+  for (const plat of platforms) {
+    ctx.fillStyle = plat.color;
+    ctx.beginPath();
+    ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+    ctx.fill();
+
+    // 상단 하이라이트
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    ctx.fillRect(plat.x + 4, plat.y, plat.w - 8, 3);
+
+    // 라벨 표시
+    ctx.fillStyle = '#d0d0e0';
+    ctx.font = '12px sans-serif';
+    ctx.fillText(plat.label, plat.x + 8, plat.y + 15);
+  }
+
+  // 별 렌더링
+  for (const star of stars) {
+    if (!star.collected) {
+      ctx.fillStyle = '#f1fa8c';
+      ctx.beginPath();
+      ctx.arc(star.x, star.y, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffb86c';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+
+  // 플레이어 렌더링
+  ctx.fillStyle = player.color;
+  ctx.beginPath();
+  ctx.roundRect(player.x, player.y, player.w, player.h, 6);
+  ctx.fill();
+
+  // 플레이어 눈 (진행 방향 표시)
+  ctx.fillStyle = '#121218';
+  const eyeOffset = player.vx >= 0 ? 18 : 6;
+  ctx.fillRect(player.x + eyeOffset, player.y + 8, 5, 5);
+
+  ctx.restore();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resetGame();
+loop();
+</script>
+</body>
+</html>

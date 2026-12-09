@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>COUNTER STRIKE: TOP-DOWN TACTICAL</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div id="game-wrapper">
+  <canvas id="gameCanvas" width="1000" height="700"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-box">ROUND <span id="hud-round" style="color:#f0883e;">1</span> (<span id="hud-diff">NORMAL</span>)</div>
+      <div class="hud-box">ENEMIES: <span id="hud-enemies" style="color:#ff7b72;">5</span></div>
+      <div class="hud-box money-text">$<span id="hud-money">800</span></div>
+    </div>
+    <div class="hud-bottom">
+      <div class="hud-box">
+        <div>HP: <span id="hud-hp">100</span> | ARMOR: <span id="hud-armor" style="color:#58a6ff;">0</span></div>
+        <div class="hp-bar-bg"><div id="hud-hp-bar"></div></div>
+      </div>
+      <div class="hud-box" style="text-align: right;">
+        <div id="hud-weapon" style="color:#f0883e;">USP-S</div>
+        <div style="font-size: 24px;"><span id="hud-ammo">12</span> / <span id="hud-max-ammo" style="font-size:16px; color:#8b949e;">12</span></div>
+        <div id="hud-reload" style="font-size: 12px; color: #ff7b72; display:none;">RELOADING... [R]</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TITLE SCREEN -->
+  <div id="screen-title" class="ui-screen active">
+    <h1 class="tween-item">CS: TOP-DOWN</h1>
+    <p class="subtitle tween-item">SAT Collision Physics • Tactical Juice • Difficulty Modules</p>
+    <div class="diff-selector tween-item">
+      <button class="btn diff-btn" data-diff="easy">EASY</button>
+      <button class="btn diff-btn active-diff" data-diff="normal">NORMAL</button>
+      <button class="btn diff-btn" data-diff="hard">HARD</button>
+    </div>
+    <button id="btn-start" class="btn tween-item" style="margin-top: 15px;">MISSION START</button>
+    <p style="margin-top: 25px; font-size: 13px; color: #8b949e;" class="tween-item">WASD: Move | Mouse: Aim & Fire | R: Reload</p>
+  </div>
+
+  <!-- SHOP SCREEN -->
+  <div id="screen-shop" class="ui-screen">
+    <h2 class="tween-item">BUY MENU (TACTICAL ARMORY)</h2>
+    <div class="shop-header tween-item">
+      <span>ROUND <span id="shop-round" style="color:#f0883e;">1</span> PREPARATION</span>
+      <span class="money-text">CASH: $<span id="shop-money">800</span></span>
+    </div>
+    <div class="shop-grid tween-item" id="shop-items-container"></div>
+    <button id="btn-deploy" class="btn tween-item">DEPLOY TO ROUND</button>
+  </div>
+
+  <!-- RESULT SCREEN -->
+  <div id="screen-result" class="ui-screen">
+    <h1 id="result-title" class="tween-item">ROUND WON</h1>
+    <div class="result-stats tween-item">
+      <div>Eliminations: <span id="res-kills" style="color:#58a6ff; font-weight:bold;">0</span></div>
+      <div>Round Bonus: <span id="res-bonus" class="money-text">+$0</span></div>
+      <div>Total Balance: <span id="res-total-money" class="money-text">$0</span></div>
+    </div>
+    <button id="btn-next-shop" class="btn btn-secondary tween-item">PROCEED TO ARMORY</button>
+  </div>
+</div>
+
+<!-- Data Layer -->
+<script src="data/weapons.js"></script>
+<script src="data/difficulty-easy.js"></script>
+<script src="data/difficulty-normal.js"></script>
+<script src="data/difficulty-hard.js"></script>
+
+<!-- Logic / Engine Layer -->
+<script src="js/tween.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/sat.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

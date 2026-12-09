@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Platform Snap & Threshold Camera Game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0f172a;
+    color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  #game-container {
+    position: relative;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid #334155;
+  }
+  canvas {
+    display: block;
+    background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+  }
+  #ui-overlay {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+  }
+  .panel {
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(6px);
+    padding: 12px 16px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 700;
+    font-size: 12px;
+  }
+  .state-snap { background: #3b82f6; color: #fff; }
+  .state-jump { background: #f59e0b; color: #0f172a; }
+  .state-fall { background: #ef4444; color: #fff; }
+  .key {
+    display: inline-block;
+    background: #334155;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 12px;
+    border-bottom: 2px solid #1e293b;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas" width="900" height="600"></canvas>
+  <div id="ui-overlay">
+    <div class="panel">
+      <div><strong>카메라 상태:</strong> <span id="camStateBadge" class="badge state-snap">플랫폼 스냅 고정</span></div>
+      <div style="margin-top:4px; color:#cbd5e1;">
+        <span class="key">A</span><span class="key">D</span> / <span class="key">←</span><span class="key">→</span> 이동 &nbsp;|&nbsp;
+        <span class="key">Space</span> / <span class="key">W</span> 점프 &nbsp;|&nbsp;
+        <span class="key">R</span> 리셋
+      </div>
+    </div>
+    <div class="panel" style="text-align: right;">
+      <div><strong>기준 Floor Y:</strong> <span id="floorYText">0</span></div>
+      <div><strong>최대 높이(상한) / 최저 높이(하한):</strong> <span id="boundsText">0 / 0</span></div>
+      <div style="color:#94a3b8; font-size:12px;">상·하한선 이탈 시 즉시 추적 / 착지 시 재고정</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const camStateBadge = document.getElementById('camStateBadge');
+const floorYText = document.getElementById('floorYText');
+const boundsText = document.getElementById('boundsText');
+
+// 카메라 및 임계값 설정
+const CAMERA_CONFIG = {
+  screenOffsetRatio: 0.72,  // 기준 Floor가 화면에서 위치할 비율 (하단 72% 지점)
+  maxHeightOffset: 240,     // Floor 기준 위쪽 허용 최대 높이 (px)
+  minHeightOffset: 90,      // Floor 기준 아래쪽 허용 최저 높이 (px)
+  snapLerpSpeed: 0.1,       // 플랫폼 착지 시 스냅 보간 속도
+  overrideLerpSpeed: 0.25   // 상·하한선 이탈 시 추적 보간 속도
+};
+
+const WORLD = {
+  width: 1800,
+  height: 2400,
+  gravity: 0.6
+};
+
+// 입력 처리
+const keys = {};
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'KeyR') resetGame();
+});
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+
+// 플랫폼 구성 (높은 구간과 깊은 추락 구간 모두 테스트 가능하도록 배치)
+const platforms = [
+  // 시작 바닥 (Floor)
+  { x: 100, y: 1500, w: 600, h: 32, color: '#475569' },
+  // 상단 점프 구간 (최대 높이 돌파 테스트용)
+  { x: 550, y: 1380, w: 180, h: 20, color: '#3b82f6' },
+  { x: 300, y: 1250, w: 180, h: 20, color: '#3b82f6' },
+  { x: 520, y: 1110, w: 200, h: 20, color: '#3b82f6' },
+  { x: 800, y: 980,  w: 220, h: 20, color: '#6366f1' },
+  { x: 1100, y: 840, w: 200, h: 20, color: '#6366f1' },
+  { x: 820, y: 700,  w: 180, h: 20, color: '#8b5cf6' },
+  { x: 500, y: 560,  w: 240, h: 20, color: '#ec4899' },
+  // 고공 발판에서 아래로 뛰어내리는 구간 (최저 높이 돌파 테스트용)
+  { x: 1050, y: 1200, w: 200, h: 20, color: '#10b981' },
+  { x: 1320, y: 1500, w: 250, h: 24, color: '#475569' },
+  // 시작 바닥보다 더 깊은 지하 구간
+  { x: 750, y: 1750, w: 240, h: 20, color: '#f59e0b' },
+  { x: 1050, y: 1980, w: 300, h: 24, color: '#ef4444' },
+  { x: 450, y: 2150, w: 800, h: 40, color: '#334155' }
+];
+
+let player = {};
+let camera = {};
+
+function resetGame() {
+  const startFloorY = 1500;
+  player = {
+    x: 240,
+    y: startFloorY - 40,
+    w: 32,
+    h: 40,
+    vx: 0,
+    vy: 0,
+    speed: 5.5,
+    jumpForce: -14.2, // 높은 점프로 상한선 테스트 용이
+    onGround: false,
+    color: '#38bdf8'
+  };
+
+  camera = {
+    x: 0,
+    y: startFloorY - canvas.height * CAMERA_CONFIG.screenOffsetRatio,
+    targetX: 0,
+    targetY: startFloorY - canvas.height * CAMERA_CONFIG.screenOffsetRatio,
+    floorY: startFloorY, // 현재 스냅된 기준 Floor Y좌표
+    state: 'SNAP'        // 'SNAP' | 'JUMP_OVERRIDE' | 'FALL_OVERRIDE'
+  };
+}
+
+function update() {
+  // 좌우 이동
+  if (keys['ArrowLeft'] || keys['KeyA']) {
+    player.vx = -player.speed;
+  } else if (keys['ArrowRight'] || keys['KeyD']) {
+    player.vx = player.speed;
+  } else {
+    player.vx *= 0.8;
+    if (Math.abs(player.vx) < 0.1) player.vx = 0;
+  }
+
+  // 점프
+  if ((keys['Space'] || keys['ArrowUp'] || keys['KeyW']) && player.onGround) {
+    player.vy = player.jumpForce;
+    player.onGround = false;
+  }
+
+  // 물리 연산
+  const prevBottom = player.y + player.h;
+  player.x += player.vx;
+  player.vy += WORLD.gravity;
+  if (player.vy > 18) player.vy = 18; // 최대 낙하 속도 제한
+  player.y += player.vy;
+
+  // 월드 좌우 경계
+  if (player.x < 0) player.x = 0;
+  if (player.x + player.w > WORLD.width) player.x = WORLD.width - player.w;
+
+  // 플랫폼 충돌 검사 (단방향 착지)
+  player.onGround = false;
+  if (player.vy >= 0) {
+    for (const plat of platforms) {
+      const withinX = player.x + player.w > plat.x && player.x < plat.x + plat.w;
+      const crossedTop = prevBottom <= plat.y + 8 && player.y + player.h >= plat.y;
+
+      if (withinX && crossedTop) {
+        player.y = plat.y - player.h;
+        player.vy = 0;
+        player.onGround = true;
+
+        // 플랫폼 착지 시 기준 Floor Y를 해당 플랫폼 상단으로 스냅 갱신
+        camera.floorY = plat.y;
+        break;
+      }
+    }
+  }
+
+  // 카메라 X축 추적
+  camera.targetX = player.x + player.w / 2 - canvas.width / 2;
+  camera.targetX = Math.max(0, Math.min(WORLD.width - canvas.width, camera.targetX));
+  camera.x += (camera.targetX - camera.x) * 0.12;
+
+  // 카메라 Y축 로직: Floor 기준선 + 최대/최저 높이 이탈 감지
+  const playerFootY = player.y + player.h;
+  const maxHeightY = camera.floorY - CAMERA_CONFIG.maxHeightOffset; // Y값이 작을수록 위쪽(최대 높이)
+  const minHeightY = camera.floorY + CAMERA_CONFIG.minHeightOffset; // Y값이 클수록 아래쪽(최저 높이)
+
+  let activeLerp = CAMERA_CONFIG.snapLerpSpeed;
+
+  if (!player.onGround && playerFootY < maxHeightY) {
+    // 1. 최대 높이(상한선) 초과 점프: 상한선과 플레이어 발 높이의 차이만큼 카메라가 위로 따라감
+    camera.state = 'JUMP_OVERRIDE';
+    const overflowUp = maxHeightY - playerFootY;
+    const dynamicFloorY = camera.floorY - overflowUp;
+    camera.targetY = dynamicFloorY - canvas.height * CAMERA_CONFIG.screenOffsetRatio;
+    activeLerp = CAMERA_CONFIG.overrideLerpSpeed;
+  } else if (!player.onGround && playerFootY > minHeightY) {
+    // 2. 최저 높이(하한선) 이하 추락: 하한선과 플레이어 발 높이의 차이만큼 카메라가 아래로 따라감
+    camera.state = 'FALL_OVERRIDE';
+    const overflowDown = playerFootY - minHeightY;
+    const dynamicFloorY = camera.floorY + overflowDown;
+    camera.targetY = dynamicFloorY - canvas.height * CAMERA_CONFIG.screenOffsetRatio;
+    activeLerp = CAMERA_CONFIG.overrideLerpSpeed;
+  } else {
+    // 3. 허용 범위 내부이거나 착지 상태: 현재 기준 Floor Y에 카메라 스냅 고정
+    camera.state = 'SNAP';
+    camera.targetY = camera.floorY - canvas.height * CAMERA_CONFIG.screenOffsetRatio;
+    activeLerp = CAMERA_CONFIG.snapLerpSpeed;
+  }
+
+  // 월드 상하 경계 클램핑 및 부드러운 보간
+  camera.targetY = Math.max(0, Math.min(WORLD.height - canvas.height, camera.targetY));
+  camera.y += (camera.targetY - camera.y) * activeLerp;
+
+  // UI 상태 업데이트
+  updateUI(maxHeightY, minHeightY);
+}
+
+function updateUI(maxHeightY, minHeightY) {
+  floorYText.textContent = Math.round(camera.floorY);
+  boundsText.textContent = `${Math.round(maxHeightY)} / ${Math.round(minHeightY)}`;
+
+  if (camera.state === 'JUMP_OVERRIDE') {
+    camStateBadge.textContent = '최대 높이 돌파 (점프 추적)';
+    camStateBadge.className = 'badge state-jump';
+  } else if (camera.state === 'FALL_OVERRIDE') {
+    camStateBadge.textContent = '최저 높이 돌파 (추락 추적)';
+    camStateBadge.className = 'badge state-fall';
+  } else {
+    camStateBadge.textContent = '플랫폼 스냅 고정';
+    camStateBadge.className = 'badge state-snap';
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.save();
+  ctx.translate(-camera.x, -camera.y);
+
+  // 배경 그리드
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.07)';
+  ctx.lineWidth = 1;
+  const gridSize = 100;
+  const startX = Math.floor(camera.x / gridSize) * gridSize;
+  const startY = Math.floor(camera.y / gridSize) * gridSize;
+  for (let x = startX; x < camera.x + canvas.width + gridSize; x += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(x, camera.y);
+    ctx.lineTo(x, camera.y + canvas.height);
+    ctx.stroke();
+  }
+  for (let y = startY; y < camera.y + canvas.height + gridSize; y += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(camera.x, y);
+    ctx.lineTo(camera.x + canvas.width, y);
+    ctx.stroke();
+  }
+
+  // 기준선 시각화 (Floor 기준선, 최대 높이선, 최저 높이선)
+  const maxHeightY = camera.floorY - CAMERA_CONFIG.maxHeightOffset;
+  const minHeightY = camera.floorY + CAMERA_CONFIG.minHeightOffset;
+
+  // 허용 안전 구역 반투명 음영
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.04)';
+  ctx.fillRect(camera.x, maxHeightY, canvas.width, minHeightY - maxHeightY);
+
+  // 1) 최대 높이(상한) 기준선
+  ctx.save();
+  ctx.strokeStyle = camera.state === 'JUMP_OVERRIDE' ? '#f59e0b' : 'rgba(245, 158, 11, 0.45)';
+  ctx.lineWidth = camera.state === 'JUMP_OVERRIDE' ? 2 : 1;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.moveTo(camera.x, maxHeightY);
+  ctx.lineTo(camera.x + canvas.width, maxHeightY);
+  ctx.stroke();
+  ctx.fillStyle = '#f59e0b';
+  ctx.font = '12px sans-serif';
+  ctx.fillText(`▲ 최대 높이 한계선 (Floor - ${CAMERA_CONFIG.maxHeightOffset}px)`, camera.x + 20, maxHeightY - 6);
+  ctx.restore();
+
+  // 2) 현재 스냅된 Floor 기준선
+  ctx.save();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([10, 5]);
+  ctx.beginPath();
+  ctx.moveTo(camera.x, camera.floorY);
+  ctx.lineTo(camera.x + canvas.width, camera.floorY);
+  ctx.stroke();
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillText(`● 기준 Floor Y: ${Math.round(camera.floorY)}`, camera.x + 20, camera.floorY - 6);
+  ctx.restore();
+
+  // 3) 최저 높이(하한) 기준선
+  ctx.save();
+  ctx.strokeStyle = camera.state === 'FALL_OVERRIDE' ? '#ef4444' : 'rgba(239, 68, 68, 0.45)';
+  ctx.lineWidth = camera.state === 'FALL_OVERRIDE' ? 2 : 1;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.moveTo(camera.x, minHeightY);
+  ctx.lineTo(camera.x + canvas.width, minHeightY);
+  ctx.stroke();
+  ctx.fillStyle = '#ef4444';
+  ctx.font = '12px sans-serif';
+  ctx.fillText(`▼ 최저 높이 한계선 (Floor + ${CAMERA_CONFIG.minHeightOffset}px)`, camera.x + 20, minHeightY + 16);
+  ctx.restore();
+
+  // 플랫폼 렌더링
+  for (const plat of platforms) {
+    ctx.fillStyle = plat.color;
+    ctx.beginPath();
+    ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+    ctx.fill();
+
+    // 현재 스냅된 플랫폼 하이라이트
+    if (Math.abs(plat.y - camera.floorY) < 1 && player.onGround && player.x + player.w > plat.x && player.x < plat.x + plat.w) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+
+  // 플레이어 렌더링
+  ctx.fillStyle = player.color;
+  ctx.beginPath();
+  ctx.roundRect(player.x, player.y, player.w, player.h, 6);
+  ctx.fill();
+
+  // 플레이어 눈 (이동 방향 표시)
+  ctx.fillStyle = '#0f172a';
+  const eyeOffsetX = player.vx < -0.5 ? 6 : 18;
+  ctx.fillRect(player.x + eyeOffsetX, player.y + 10, 6, 6);
+
+  ctx.restore();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resetGame();
+loop();
+</script>
+</body>
+</html>

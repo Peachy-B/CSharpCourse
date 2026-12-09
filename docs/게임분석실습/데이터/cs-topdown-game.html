@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>COUNTER STRIKE: TOP-DOWN TACTICAL</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background-color: #0d1117;
+    color: #e6edf3;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #game-wrapper {
+    position: relative;
+    width: 1000px;
+    height: 700px;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.9);
+    border: 2px solid #30363d;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #161b22;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+  }
+  .ui-screen {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(13, 17, 23, 0.88);
+    backdrop-filter: blur(4px);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .ui-screen.active {
+    pointer-events: auto;
+  }
+  h1 {
+    font-size: 52px;
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #f0883e;
+    text-shadow: 0 4px 15px rgba(240, 136, 62, 0.4);
+    margin-bottom: 10px;
+  }
+  h2 {
+    font-size: 32px;
+    color: #58a6ff;
+    margin-bottom: 20px;
+    letter-spacing: 1px;
+  }
+  p.subtitle {
+    color: #8b949e;
+    font-size: 16px;
+    margin-bottom: 40px;
+  }
+  .btn {
+    background: linear-gradient(135deg, #238636, #2ea043);
+    color: #fff;
+    border: none;
+    padding: 14px 36px;
+    font-size: 18px;
+    font-weight: bold;
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(46, 160, 67, 0.4);
+    transition: background 0.2s;
+    margin: 8px;
+  }
+  .btn:hover { background: linear-gradient(135deg, #2ea043, #3fb950); }
+  .btn-secondary {
+    background: linear-gradient(135deg, #1f6feb, #388bfd);
+    box-shadow: 0 4px 12px rgba(56, 139, 253, 0.4);
+  }
+  .btn-secondary:hover { background: linear-gradient(135deg, #388bfd, #58a6ff); }
+
+  /* Shop Grid */
+  .shop-header {
+    display: flex;
+    justify-content: space-between;
+    width: 800px;
+    margin-bottom: 20px;
+    padding: 15px 25px;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    font-size: 20px;
+    font-weight: bold;
+  }
+  .money-text { color: #3fb950; }
+  .shop-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    width: 800px;
+    margin-bottom: 25px;
+  }
+  .shop-item {
+    background: #21262d;
+    border: 2px solid #30363d;
+    border-radius: 8px;
+    padding: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .shop-item:hover { border-color: #58a6ff; background: #282e36; }
+  .shop-item.equipped { border-color: #f0883e; background: rgba(240, 136, 62, 0.1); }
+  .item-info h3 { font-size: 18px; color: #e6edf3; margin-bottom: 4px; }
+  .item-info p { font-size: 13px; color: #8b949e; }
+  .item-price {
+    font-size: 18px;
+    font-weight: bold;
+    color: #3fb950;
+    background: rgba(63, 185, 80, 0.15);
+    padding: 6px 12px;
+    border-radius: 4px;
+  }
+
+  /* HUD */
+  #hud {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none;
+    display: none;
+    z-index: 5;
+  }
+  .hud-top {
+    display: flex;
+    justify-content: space-between;
+    padding: 15px 25px;
+    font-size: 18px;
+    font-weight: bold;
+    text-shadow: 1px 1px 3px #000;
+  }
+  .hud-bottom {
+    position: absolute;
+    bottom: 15px; left: 25px; right: 25px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    font-size: 20px;
+    font-weight: bold;
+    text-shadow: 1px 1px 3px #000;
+  }
+  .hud-box {
+    background: rgba(13, 17, 23, 0.75);
+    border: 1px solid #30363d;
+    padding: 10px 18px;
+    border-radius: 6px;
+  }
+  .hp-bar-bg {
+    width: 180px; height: 12px;
+    background: #30363d;
+    border-radius: 6px;
+    overflow: hidden;
+    margin-top: 6px;
+  }
+  #hud-hp-bar {
+    width: 100%; height: 100%;
+    background: #3fb950;
+    transition: width 0.15s ease-out;
+  }
+  .result-stats {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 25px 50px;
+    margin-bottom: 30px;
+    text-align: center;
+    font-size: 18px;
+    line-height: 2;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <canvas id="gameCanvas" width="1000" height="700"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-box">ROUND <span id="hud-round" style="color:#f0883e;">1</span></div>
+      <div class="hud-box">ENEMIES: <span id="hud-enemies" style="color:#ff7b72;">5</span></div>
+      <div class="hud-box money-text">$<span id="hud-money">800</span></div>
+    </div>
+    <div class="hud-bottom">
+      <div class="hud-box">
+        <div>HP: <span id="hud-hp">100</span> | ARMOR: <span id="hud-armor" style="color:#58a6ff;">0</span></div>
+        <div class="hp-bar-bg"><div id="hud-hp-bar"></div></div>
+      </div>
+      <div class="hud-box" style="text-align: right;">
+        <div id="hud-weapon" style="color:#f0883e;">USP-S</div>
+        <div style="font-size: 24px;"><span id="hud-ammo">12</span> / <span id="hud-max-ammo" style="font-size:16px; color:#8b949e;">12</span></div>
+        <div id="hud-reload" style="font-size: 12px; color: #ff7b72; display:none;">RELOADING... [R]</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TITLE SCREEN -->
+  <div id="screen-title" class="ui-screen active">
+    <h1 class="tween-item">CS: TOP-DOWN</h1>
+    <p class="subtitle tween-item">SAT Collision Physics • Tactical Juice • Round Economy</p>
+    <button id="btn-start" class="btn tween-item">MISSION START</button>
+    <p style="margin-top: 25px; font-size: 13px; color: #8b949e;" class="tween-item">WASD: Move | Mouse: Aim & Fire | R: Reload</p>
+  </div>
+
+  <!-- SHOP SCREEN -->
+  <div id="screen-shop" class="ui-screen">
+    <h2 class="tween-item">BUY MENU (TACTICAL ARMORY)</h2>
+    <div class="shop-header tween-item">
+      <span>ROUND <span id="shop-round" style="color:#f0883e;">1</span> PREPARATION</span>
+      <span class="money-text">CASH: $<span id="shop-money">800</span></span>
+    </div>
+    <div class="shop-grid tween-item" id="shop-items-container">
+      <!-- Populated by JS -->
+    </div>
+    <button id="btn-deploy" class="btn tween-item">DEPLOY TO ROUND</button>
+  </div>
+
+  <!-- RESULT SCREEN -->
+  <div id="screen-result" class="ui-screen">
+    <h1 id="result-title" class="tween-item">ROUND WON</h1>
+    <div class="result-stats tween-item">
+      <div>Eliminations: <span id="res-kills" style="color:#58a6ff; font-weight:bold;">0</span></div>
+      <div>Round Bonus: <span id="res-bonus" class="money-text">+$0</span></div>
+      <div>Total Balance: <span id="res-total-money" class="money-text">$0</span></div>
+    </div>
+    <button id="btn-next-shop" class="btn btn-secondary tween-item">PROCEED TO ARMORY</button>
+  </div>
+</div>
+
+<script>
+// ==========================================
+// 1. TWEEN ENGINE (UI & GAME ANIMATIONS)
+// ==========================================
+class TweenManager {
+  constructor() {
+    this.tweens = [];
+  }
+  to(target, props, duration, easing = 'easeOutBack', onComplete = null) {
+    const startProps = {};
+    for (let key in props) {
+      startProps[key] = parseFloat(target[key]) || 0;
+    }
+    this.tweens.push({
+      target, startProps, endProps: props,
+      duration, elapsed: 0, easing, onComplete
+    });
+  }
+  update(dt) {
+    for (let i = this.tweens.length - 1; i >= 0; i--) {
+      const t = this.tweens[i];
+      t.elapsed += dt;
+      let progress = Math.min(t.elapsed / t.duration, 1);
+      let ease = this.applyEasing(progress, t.easing);
+      for (let key in t.endProps) {
+        t.target[key] = t.startProps[key] + (t.endProps[key] - t.startProps[key]) * ease;
+      }
+      if (progress >= 1) {
+        if (t.onComplete) t.onComplete();
+        this.tweens.splice(i, 1);
+      }
+    }
+  }
+  applyEasing(x, type) {
+    if (type === 'easeOutQuad') return 1 - (1 - x) * (1 - x);
+    if (type === 'easeOutCubic') return 1 - Math.pow(1 - x, 3);
+    if (type === 'easeOutBack') {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    }
+    return x;
+  }
+}
+const tweens = new TweenManager();
+
+function animateScreenIn(screenEl) {
+  document.querySelectorAll('.ui-screen').forEach(el => {
+    el.classList.remove('active');
+    el.style.opacity = 0;
+  });
+  screenEl.classList.add('active');
+  const proxy = { opacity: 0, y: 30, scale: 0.92 };
+  const items = screenEl.querySelectorAll('.tween-item');
+  items.forEach(item => {
+    item.style.transform = `translateY(${proxy.y}px) scale(${proxy.scale})`;
+  });
+  tweens.to(proxy, { opacity: 1, y: 0, scale: 1 }, 0.45, 'easeOutBack');
+  const syncInterval = setInterval(() => {
+    screenEl.style.opacity = proxy.opacity;
+    items.forEach(item => {
+      item.style.transform = `translateY(${proxy.y}px) scale(${proxy.scale})`;
+    });
+    if (proxy.opacity >= 0.99) {
+      screenEl.style.opacity = 1;
+      items.forEach(item => item.style.transform = 'translateY(0px) scale(1)');
+      clearInterval(syncInterval);
+    }
+  }, 16);
+}
+
+// Button hover/click spring tween
+document.querySelectorAll('.btn').forEach(btn => {
+  btn.addEventListener('mouseenter', () => {
+    const p = { s: 1 };
+    tweens.to(p, { s: 1.06 }, 0.2, 'easeOutBack');
+    const id = setInterval(() => {
+      btn.style.transform = `scale(${p.s})`;
+      if (Math.abs(p.s - 1.06) < 0.005) clearInterval(id);
+    }, 16);
+  });
+  btn.addEventListener('mouseleave', () => {
+    const p = { s: 1.06 };
+    tweens.to(p, { s: 1 }, 0.2, 'easeOutQuad');
+    const id = setInterval(() => {
+      btn.style.transform = `scale(${p.s})`;
+      if (Math.abs(p.s - 1) < 0.005) clearInterval(id);
+    }, 16);
+  });
+});
+
+// ==========================================
+// 2. WEB AUDIO SYNTHESIZER (GAME JUICE SFX)
+// ==========================================
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+
+function playSound(type) {
+  if (!audioCtx) audioCtx = new AudioCtx();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  if (type === 'shoot') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.exponentialRampToValueAtTime(40, now + 0.09);
+    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.09);
+    osc.start(now); osc.stop(now + 0.09);
+  } else if (type === 'awp') {
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(120, now);
+    osc.frequency.exponentialRampToValueAtTime(25, now + 0.22);
+    gain.gain.setValueAtTime(0.4, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+    osc.start(now); osc.stop(now + 0.22);
+  } else if (type === 'hit') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(150, now + 0.06);
+    gain.gain.setValueAtTime(0.2, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.06);
+    osc.start(now); osc.stop(now + 0.06);
+  } else if (type === 'buy') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(600, now);
+    osc.frequency.setValueAtTime(900, now + 0.06);
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+    osc.start(now); osc.stop(now + 0.15);
+  } else if (type === 'reload') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(300, now);
+    osc.frequency.setValueAtTime(450, now + 0.1);
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+    osc.start(now); osc.stop(now + 0.18);
+  }
+}
+
+// ==========================================
+// 3. SAT (SEPARATING AXIS THEOREM) PHYSICS
+// ==========================================
+class SAT {
+  // Get vertices of an Oriented Bounding Box (OBB)
+  static getPolygonVertices(x, y, w, h, angle) {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const hw = w / 2;
+    const hh = h / 2;
+    const corners = [
+      { x: -hw, y: -hh },
+      { x:  hw, y: -hh },
+      { x:  hw, y:  hh },
+      { x: -hw, y:  hh }
+    ];
+    return corners.map(c => ({
+      x: x + (c.x * cos - c.y * sin),
+      y: y + (c.x * sin + c.y * cos)
+    }));
+  }
+
+  static getAxes(vertices) {
+    const axes = [];
+    for (let i = 0; i < vertices.length; i++) {
+      const p1 = vertices[i];
+      const p2 = vertices[(i + 1) % vertices.length];
+      const edge = { x: p2.x - p1.x, y: p2.y - p1.y };
+      const normal = { x: -edge.y, y: edge.x };
+      const len = Math.hypot(normal.x, normal.y);
+      axes.push({ x: normal.x / len, y: normal.y / len });
+    }
+    return axes;
+  }
+
+  static project(vertices, axis) {
+    let min = Infinity, max = -Infinity;
+    for (let v of vertices) {
+      const proj = v.x * axis.x + v.y * axis.y;
+      if (proj < min) min = proj;
+      if (proj > max) max = proj;
+    }
+    return { min, max };
+  }
+
+  // Polygon vs Polygon SAT -> returns MTV (Minimum Translation Vector) or null
+  static checkPolyPoly(vertsA, vertsB) {
+    let overlap = Infinity;
+    let smallestAxis = null;
+    const axes = [...this.getAxes(vertsA), ...this.getAxes(vertsB)];
+
+    for (let axis of axes) {
+      const pA = this.project(vertsA, axis);
+      const pB = this.project(vertsB, axis);
+      if (pA.max < pB.min || pB.max < pA.min) {
+        return null; // Separating axis found!
+      }
+      const o = Math.min(pA.max - pB.min, pB.max - pA.min);
+      if (o < overlap) {
+        overlap = o;
+        smallestAxis = axis;
+      }
+    }
+    return { axis: smallestAxis, overlap };
+  }
+
+  // Circle vs Polygon SAT -> returns MTV to push Circle out of Polygon
+  static checkCirclePoly(circle, verts) {
+    let overlap = Infinity;
+    let smallestAxis = null;
+    const axes = this.getAxes(verts);
+
+    // Add axis from closest vertex to circle center
+    let closestVert = verts[0];
+    let minDist = Infinity;
+    for (let v of verts) {
+      const d = Math.hypot(v.x - circle.x, v.y - circle.y);
+      if (d < minDist) {
+        minDist = d;
+        closestVert = v;
+      }
+    }
+    const extraAxis = { x: circle.x - closestVert.x, y: circle.y - closestVert.y };
+    const len = Math.hypot(extraAxis.x, extraAxis.y);
+    if (len > 0) axes.push({ x: extraAxis.x / len, y: extraAxis.y / len });
+
+    for (let axis of axes) {
+      const pPoly = this.project(verts, axis);
+      const centerProj = circle.x * axis.x + circle.y * axis.y;
+      const pCircle = { min: centerProj - circle.r, max: centerProj + circle.r };
+
+      if (pPoly.max < pCircle.min || pCircle.max < pPoly.min) {
+        return null;
+      }
+      const o = Math.min(pPoly.max - pCircle.min, pCircle.max - pPoly.min);
+      if (o < overlap) {
+        overlap = o;
+        smallestAxis = axis;
+      }
+    }
+
+    // Ensure MTV points from polygon center to circle
+    let polyCenter = { x: 0, y: 0 };
+    verts.forEach(v => { polyCenter.x += v.x; polyCenter.y += v.y; });
+    polyCenter.x /= verts.length;
+    polyCenter.y /= verts.length;
+
+    const dir = { x: circle.x - polyCenter.x, y: circle.y - polyCenter.y };
+    if (dir.x * smallestAxis.x + dir.y * smallestAxis.y < 0) {
+      smallestAxis = { x: -smallestAxis.x, y: -smallestAxis.y };
+    }
+
+    return { axis: smallestAxis, overlap };
+  }
+}
+
+// ==========================================
+// 4. WEAPONS & GAME STATE
+// ==========================================
+const WEAPONS = {
+  usp:   { id: 'usp',   name: 'USP-S',    price: 0,    dmg: 26, rate: 0.22, mag: 12, reload: 1.1, spread: 0.04, speed: 950,  recoil: 4,  sound: 'shoot' },
+  mp5:   { id: 'mp5',   name: 'MP5-SD',   price: 1200, dmg: 22, rate: 0.09, mag: 30, reload: 1.4, spread: 0.09, speed: 900,  recoil: 3,  sound: 'shoot' },
+  ak47:  { id: 'ak47',  name: 'AK-47',    price: 2700, dmg: 42, rate: 0.12, mag: 30, reload: 1.6, spread: 0.06, speed: 1150, recoil: 7,  sound: 'shoot' },
+  awp:   { id: 'awp',   name: 'AWP',      price: 4750, dmg: 120,rate: 1.10, mag: 5,  reload: 2.0, spread: 0.005,speed: 1600, recoil: 16, sound: 'awp' }
+};
+
+const gameState = {
+  scene: 'TITLE', // TITLE, SHOP, GAME, RESULT
+  round: 1,
+  money: 800,
+  weapon: WEAPONS.usp,
+  armor: 0,
+  killsInRound: 0,
+  roundWon: false
+};
+
+// ==========================================
+// 5. GAME JUICE (PARTICLES, SHAKE, DECALS)
+// ==========================================
+const juice = {
+  shake: 0,
+  hitstop: 0,
+  particles: [],
+  decals: [],
+  floatingTexts: [],
+  shells: []
+};
+
+function addShake(amount) {
+  juice.shake = Math.min(juice.shake + amount, 22);
+}
+
+function spawnParticles(x, y, color, count, speed = 150) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = (0.3 + Math.random() * 0.7) * speed;
+    juice.particles.push({
+      x, y,
+      vx: Math.cos(a) * s,
+      vy: Math.sin(a) * s,
+      life: 0.25 + Math.random() * 0.25,
+      maxLife: 0.5,
+      size: 2 + Math.random() * 3,
+      color
+    });
+  }
+}
+
+function spawnShell(x, y, angle) {
+  const ejectAngle = angle + Math.PI / 2 + (Math.random() - 0.5) * 0.4;
+  const spd = 70 + Math.random() * 50;
+  juice.shells.push({
+    x, y,
+    vx: Math.cos(ejectAngle) * spd,
+    vy: Math.sin(ejectAngle) * spd,
+    rot: Math.random() * Math.PI,
+    vRot: (Math.random() - 0.5) * 15,
+    life: 1.5
+  });
+}
+
+function spawnFloatingText(x, y, text, color) {
+  juice.floatingTexts.push({ x, y, text, color, life: 0.8, vy: -45 });
+}
+
+// ==========================================
+// 6. MAP OBSTACLES (SAT ROTATED & AXIS BOXES)
+// ==========================================
+const mapObstacles = [
+  // Outer Borders
+  { x: 500, y: 10, w: 1000, h: 20, angle: 0, color: '#21262d' },
+  { x: 500, y: 690, w: 1000, h: 20, angle: 0, color: '#21262d' },
+  { x: 10, y: 350, w: 20, h: 700, angle: 0, color: '#21262d' },
+  { x: 990, y: 350, w: 20, h: 700, angle: 0, color: '#21262d' },
+  // Dust2-inspired Tactical Cover (including angled SAT crates!)
+  { x: 260, y: 200, w: 90, h: 55, angle: 0.25, color: '#8b5a2b' },
+  { x: 260, y: 500, w: 90, h: 55, angle: -0.25, color: '#8b5a2b' },
+  { x: 500, y: 350, w: 85, h: 85, angle: Math.PI / 4, color: '#6e4720' }, // Diamond center crate
+  { x: 740, y: 210, w: 50, h: 140, angle: 0, color: '#30363d' },
+  { x: 740, y: 490, w: 50, h: 140, angle: 0, color: '#30363d' },
+  { x: 500, y: 130, w: 130, h: 35, angle: 0, color: '#30363d' },
+  { x: 500, y: 570, w: 130, h: 35, angle: 0, color: '#30363d' }
+];
+mapObstacles.forEach(obs => {
+  obs.verts = SAT.getPolygonVertices(obs.x, obs.y, obs.w, obs.h, obs.angle);
+});
+
+// ==========================================
+// 7. ENTITIES (PLAYER, ENEMIES, BULLETS)
+// ==========================================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const keys = {};
+const mouse = { x: 500, y: 350, down: false };
+
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyR' && gameState.scene === 'GAME') player.reload();
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+});
+canvas.addEventListener('mousedown', () => mouse.down = true);
+window.addEventListener('mouseup', () => mouse.down = false);
+
+let player = null;
+let enemies = [];
+let bullets = [];
+
+class Player {
+  constructor() {
+    this.x = 100;
+    this.y = 350;
+    this.r = 16;
+    this.speed = 230;
+    this.hp = 100;
+    this.armor = gameState.armor;
+    this.angle = 0;
+    this.ammo = gameState.weapon.mag;
+    this.fireTimer = 0;
+    this.reloading = false;
+    this.reloadTimer = 0;
+    this.muzzleFlash = 0;
+    this.recoilOffset = 0;
+  }
+  reload() {
+    if (this.reloading || this.ammo === gameState.weapon.mag) return;
+    this.reloading = true;
+    this.reloadTimer = gameState.weapon.reload;
+    playSound('reload');
+    updateHUD();
+  }
+  update(dt) {
+    this.angle = Math.atan2(mouse.y - this.y, mouse.x - this.x);
+    if (this.muzzleFlash > 0) this.muzzleFlash -= dt;
+    if (this.recoilOffset > 0) this.recoilOffset = Math.max(0, this.recoilOffset - dt * 40);
+
+    // Movement
+    let dx = 0, dy = 0;
+    if (keys['KeyW']) dy -= 1;
+    if (keys['KeyS']) dy += 1;
+    if (keys['KeyA']) dx -= 1;
+    if (keys['KeyD']) dx += 1;
+    if (dx !== 0 || dy !== 0) {
+      const len = Math.hypot(dx, dy);
+      this.x += (dx / len) * this.speed * dt;
+      this.y += (dy / len) * this.speed * dt;
+    }
+
+    // SAT Collision against Map Obstacles
+    for (let obs of mapObstacles) {
+      const mtv = SAT.checkCirclePoly(this, obs.verts);
+      if (mtv) {
+        this.x += mtv.axis.x * mtv.overlap;
+        this.y += mtv.axis.y * mtv.overlap;
+      }
+    }
+
+    // Reloading
+    if (this.reloading) {
+      this.reloadTimer -= dt;
+      if (this.reloadTimer <= 0) {
+        this.reloading = false;
+        this.ammo = gameState.weapon.mag;
+        updateHUD();
+      }
+      return;
+    }
+
+    // Shooting
+    if (this.fireTimer > 0) this.fireTimer -= dt;
+    if (mouse.down && this.fireTimer <= 0) {
+      if (this.ammo > 0) {
+        this.shoot();
+      } else {
+        this.reload();
+      }
+    }
+  }
+  shoot() {
+    const w = gameState.weapon;
+    this.ammo--;
+    this.fireTimer = w.rate;
+    this.muzzleFlash = 0.05;
+    this.recoilOffset = w.recoil;
+
+    const spreadAngle = this.angle + (Math.random() - 0.5) * w.spread;
+    const barrelX = this.x + Math.cos(this.angle) * 22;
+    const barrelY = this.y + Math.sin(this.angle) * 22;
+
+    bullets.push({
+      x: barrelX, y: barrelY,
+      vx: Math.cos(spreadAngle) * w.speed,
+      vy: Math.sin(spreadAngle) * w.speed,
+      dmg: w.dmg,
+      owner: 'player',
+      life: 1.5
+    });
+
+    // Game Juice!
+    addShake(w.recoil * 0.6);
+    spawnShell(this.x + Math.cos(this.angle) * 10, this.y + Math.sin(this.angle) * 10, this.angle);
+    spawnParticles(barrelX, barrelY, '#ffa657', 4, 90);
+    playSound(w.sound);
+    updateHUD();
+
+    if (this.ammo === 0) this.reload();
+  }
+  draw() {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+
+    // Gun barrel
+    ctx.fillStyle = '#8b949e';
+    ctx.fillRect(8 - this.recoilOffset, -3, 18, 6);
+
+    // Muzzle flash
+    if (this.muzzleFlash > 0) {
+      ctx.fillStyle = '#ffdf5d';
+      ctx.beginPath();
+      ctx.arc(28, 0, 8 + Math.random() * 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // CT Body
+    ctx.fillStyle = '#2f81f7';
+    ctx.beginPath();
+    ctx.arc(0, 0, this.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#79c0ff';
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+class Enemy {
+  constructor(x, y, round) {
+    this.x = x;
+    this.y = y;
+    this.r = 16;
+    this.hp = 70 + round * 15;
+    this.maxHp = this.hp;
+    this.speed = 115 + Math.min(round * 10, 70);
+    this.angle = Math.PI;
+    this.fireTimer = 0.8 + Math.random();
+    this.hitFlash = 0;
+  }
+  update(dt) {
+    if (this.hitFlash > 0) this.hitFlash -= dt;
+
+    const dx = player.x - this.x;
+    const dy = player.y - this.y;
+    const dist = Math.hypot(dx, dy);
+    this.angle = Math.atan2(dy, dx);
+
+    // Move toward player if far
+    if (dist > 180) {
+      this.x += (dx / dist) * this.speed * dt;
+      this.y += (dy / dist) * this.speed * dt;
+    }
+
+    // SAT Obstacle collision
+    for (let obs of mapObstacles) {
+      const mtv = SAT.checkCirclePoly(this, obs.verts);
+      if (mtv) {
+        this.x += mtv.axis.x * mtv.overlap;
+        this.y += mtv.axis.y * mtv.overlap;
+      }
+    }
+
+    // Enemy separation
+    for (let other of enemies) {
+      if (other === this) continue;
+      const d = Math.hypot(this.x - other.x, this.y - other.y);
+      if (d < this.r + other.r && d > 0) {
+        const push = (this.r + other.r - d) * 0.5;
+        this.x += ((this.x - other.x) / d) * push;
+        this.y += ((this.y - other.y) / d) * push;
+      }
+    }
+
+    // Shoot at player
+    this.fireTimer -= dt;
+    if (this.fireTimer <= 0 && dist < 550) {
+      this.fireTimer = Math.max(0.45, 1.3 - gameState.round * 0.1) + Math.random() * 0.4;
+      const spread = (Math.random() - 0.5) * 0.16;
+      const a = this.angle + spread;
+      bullets.push({
+        x: this.x + Math.cos(this.angle) * 20,
+        y: this.y + Math.sin(this.angle) * 20,
+        vx: Math.cos(a) * 650,
+        vy: Math.sin(a) * 650,
+        dmg: 14 + gameState.round * 2,
+        owner: 'enemy',
+        life: 1.5
+      });
+      playSound('shoot');
+    }
+  }
+  draw() {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+
+    // Gun
+    ctx.fillStyle = '#6e7681';
+    ctx.fillRect(8, -3, 16, 6);
+
+    // Terrorist Body
+    ctx.fillStyle = this.hitFlash > 0 ? '#ffffff' : '#da3633';
+    ctx.beginPath();
+    ctx.arc(0, 0, this.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ff7b72';
+    ctx.stroke();
+
+    ctx.restore();
+
+    // HP Bar above enemy
+    const hpPct = Math.max(0, this.hp / this.maxHp);
+    ctx.fillStyle = '#30363d';
+    ctx.fillRect(this.x - 16, this.y - 26, 32, 4);
+    ctx.fillStyle = '#ff7b72';
+    ctx.fillRect(this.x - 16, this.y - 26, 32 * hpPct, 4);
+  }
+}
+
+// ==========================================
+// 8. SCENE FLOW (TITLE -> SHOP -> GAME -> RESULT -> SHOP -> GAME)
+// ==========================================
+function switchScene(newScene) {
+  gameState.scene = newScene;
+  document.getElementById('hud').style.display = (newScene === 'GAME') ? 'block' : 'none';
+
+  if (newScene === 'TITLE') {
+    animateScreenIn(document.getElementById('screen-title'));
+  } else if (newScene === 'SHOP') {
+    renderShop();
+    animateScreenIn(document.getElementById('screen-shop'));
+  } else if (newScene === 'GAME') {
+    document.querySelectorAll('.ui-screen').forEach(el => {
+      el.classList.remove('active');
+      el.style.opacity = 0;
+    });
+    startRound();
+  } else if (newScene === 'RESULT') {
+    renderResult();
+    animateScreenIn(document.getElementById('screen-result'));
+  }
+}
+
+function renderShop() {
+  document.getElementById('shop-round').textContent = gameState.round;
+  document.getElementById('shop-money').textContent = gameState.money;
+  const container = document.getElementById('shop-items-container');
+  container.innerHTML = '';
+
+  const items = [
+    { type: 'weapon', data: WEAPONS.mp5, desc: 'High fire rate SMG • $1200' },
+    { type: 'weapon', data: WEAPONS.ak47, desc: 'High damage Assault Rifle • $2700' },
+    { type: 'weapon', data: WEAPONS.awp, desc: 'One-shot Sniper Rifle • $4750' },
+    { type: 'armor', name: 'KEVLAR VEST', price: 650, desc: 'Absorbs 50% incoming damage • $650' }
+  ];
+
+  items.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'shop-item';
+    const isEquipped = (item.type === 'weapon' && gameState.weapon.id === item.data.id) ||
+                       (item.type === 'armor' && gameState.armor >= 100);
+    if (isEquipped) div.classList.add('equipped');
+
+    const title = item.type === 'weapon' ? item.data.name : item.name;
+    const price = item.type === 'weapon' ? item.data.price : item.price;
+
+    div.innerHTML = `
+      <div class="item-info">
+        <h3>${title} ${isEquipped ? '(EQUIPPED)' : ''}</h3>
+        <p>${item.desc}</p>
+      </div>
+      <div class="item-price">$${price}</div>
+    `;
+
+    div.onclick = () => {
+      if (isEquipped) return;
+      if (gameState.money >= price) {
+        gameState.money -= price;
+        if (item.type === 'weapon') gameState.weapon = item.data;
+        if (item.type === 'armor') gameState.armor = 100;
+        playSound('buy');
+        renderShop();
+      }
+    };
+    container.appendChild(div);
+  });
+}
+
+function startRound() {
+  player = new Player();
+  enemies = [];
+  bullets = [];
+  juice.decals = [];
+  juice.particles = [];
+  juice.shells = [];
+  gameState.killsInRound = 0;
+
+  const enemyCount = 3 + gameState.round;
+  const spawnPoints = [
+    { x: 880, y: 120 }, { x: 880, y: 350 }, { x: 880, y: 580 },
+    { x: 640, y: 100 }, { x: 640, y: 600 }, { x: 820, y: 230 }, { x: 820, y: 470 }
+  ];
+  for (let i = 0; i < enemyCount; i++) {
+    const sp = spawnPoints[i % spawnPoints.length];
+    enemies.push(new Enemy(sp.x, sp.y, gameState.round));
+  }
+  updateHUD();
+}
+
+function endRound(won) {
+  gameState.roundWon = won;
+  gameState.armor = player.armor;
+  const killReward = gameState.killsInRound * 300;
+  const roundBonus = won ? 1500 : 600;
+  const totalEarned = killReward + roundBonus;
+  gameState.money += totalEarned;
+
+  if (won) {
+    gameState.round++;
+  } else {
+    // Reset weapon on death like CS
+    gameState.weapon = WEAPONS.usp;
+    gameState.armor = 0;
+  }
+
+  gameState.lastBonus = totalEarned;
+  switchScene('RESULT');
+}
+
+function renderResult() {
+  const titleEl = document.getElementById('result-title');
+  titleEl.textContent = gameState.roundWon ? 'COUNTER-TERRORISTS WIN' : 'ELIMINATED';
+  titleEl.style.color = gameState.roundWon ? '#3fb950' : '#ff7b72';
+  document.getElementById('res-kills').textContent = gameState.killsInRound;
+  document.getElementById('res-bonus').textContent = `+$${gameState.lastBonus}`;
+  document.getElementById('res-total-money').textContent = `$${gameState.money}`;
+}
+
+function updateHUD() {
+  document.getElementById('hud-round').textContent = gameState.round;
+  document.getElementById('hud-enemies').textContent = enemies.length;
+  document.getElementById('hud-money').textContent = gameState.money;
+  if (player) {
+    document.getElementById('hud-hp').textContent = Math.max(0, Math.ceil(player.hp));
+    document.getElementById('hud-armor').textContent = Math.ceil(player.armor);
+    document.getElementById('hud-hp-bar').style.width = `${Math.max(0, player.hp)}%`;
+    document.getElementById('hud-weapon').textContent = gameState.weapon.name;
+    document.getElementById('hud-ammo').textContent = player.ammo;
+    document.getElementById('hud-max-ammo').textContent = gameState.weapon.mag;
+    document.getElementById('hud-reload').style.display = player.reloading ? 'block' : 'none';
+  }
+}
+
+// Button Bindings
+document.getElementById('btn-start').onclick = () => switchScene('SHOP');
+document.getElementById('btn-deploy').onclick = () => switchScene('GAME');
+document.getElementById('btn-next-shop').onclick = () => switchScene('SHOP');
+
+// ==========================================
+// 9. MAIN GAME LOOP
+// ==========================================
+let lastTime = performance.now();
+
+function updateGame(dt) {
+  if (juice.hitstop > 0) {
+    juice.hitstop -= dt;
+    return;
+  }
+
+  player.update(dt);
+  enemies.forEach(e => e.update(dt));
+
+  // Bullets & SAT Collision
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.life -= dt;
+
+    let hit = false;
+    const bulletCircle = { x: b.x, y: b.y, r: 3 };
+
+    // SAT Bullet vs Map Obstacles
+    for (let obs of mapObstacles) {
+      if (SAT.checkCirclePoly(bulletCircle, obs.verts)) {
+        hit = true;
+        spawnParticles(b.x, b.y, '#8b949e', 5, 100);
+        break;
+      }
+    }
+
+    // Bullet vs Enemies
+    if (!hit && b.owner === 'player') {
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const e = enemies[j];
+        if (Math.hypot(b.x - e.x, b.y - e.y) < e.r + 3) {
+          hit = true;
+          e.hp -= b.dmg;
+          e.hitFlash = 0.06;
+          playSound('hit');
+          spawnParticles(b.x, b.y, '#da3633', 8, 160);
+          spawnFloatingText(e.x, e.y - 20, `-${b.dmg}`, '#ffa657');
+          juice.decals.push({ x: e.x + (Math.random()-0.5)*14, y: e.y + (Math.random()-0.5)*14, r: 4 + Math.random()*5 });
+
+          if (e.hp <= 0) {
+            spawnParticles(e.x, e.y, '#ff7b72', 18, 220);
+            addShake(7);
+            juice.hitstop = 0.035; // Crisp hitstop on kill!
+            enemies.splice(j, 1);
+            gameState.killsInRound++;
+            updateHUD();
+          }
+          break;
+        }
+      }
+    }
+
+    // Bullet vs Player
+    if (!hit && b.owner === 'enemy') {
+      if (Math.hypot(b.x - player.x, b.y - player.y) < player.r + 3) {
+        hit = true;
+        let dmg = b.dmg;
+        if (player.armor > 0) {
+          const absorbed = Math.min(player.armor, dmg * 0.5);
+          player.armor -= absorbed;
+          dmg -= absorbed;
+        }
+        player.hp -= dmg;
+        addShake(6);
+        spawnParticles(player.x, player.y, '#ff7b72', 8, 140);
+        spawnFloatingText(player.x, player.y - 20, `-${Math.ceil(dmg)}`, '#ff7b72');
+        updateHUD();
+
+        if (player.hp <= 0) {
+          endRound(false);
+          return;
+        }
+      }
+    }
+
+    if (hit || b.life <= 0) {
+      bullets.splice(i, 1);
+    }
+  }
+
+  // Check Win Condition
+  if (enemies.length === 0) {
+    endRound(true);
+  }
+}
+
+function updateJuice(dt) {
+  if (juice.shake > 0) juice.shake = Math.max(0, juice.shake - dt * 45);
+
+  for (let i = juice.particles.length - 1; i >= 0; i--) {
+    const p = juice.particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= 0.92;
+    p.vy *= 0.92;
+    p.life -= dt;
+    if (p.life <= 0) juice.particles.splice(i, 1);
+  }
+
+  for (let i = juice.shells.length - 1; i >= 0; i--) {
+    const s = juice.shells[i];
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    s.vx *= 0.88;
+    s.vy *= 0.88;
+    s.rot += s.vRot * dt;
+    s.vRot *= 0.9;
+    s.life -= dt;
+    if (s.life <= 0) juice.shells.splice(i, 1);
+  }
+
+  for (let i = juice.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = juice.floatingTexts[i];
+    ft.y += ft.vy * dt;
+    ft.life -= dt;
+    if (ft.life <= 0) juice.floatingTexts.splice(i, 1);
+  }
+}
+
+function drawGame() {
+  ctx.save();
+
+  // Screen Shake Transform
+  if (juice.shake > 0) {
+    const sx = (Math.random() - 0.5) * juice.shake;
+    const sy = (Math.random() - 0.5) * juice.shake;
+    ctx.translate(sx, sy);
+  }
+
+  // Tactical Grid Floor
+  ctx.fillStyle = '#161b22';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#1f242c';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 50) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y < canvas.height; y += 50) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+
+  // Blood Decals
+  juice.decals.forEach(d => {
+    ctx.fillStyle = 'rgba(180, 30, 30, 0.45)';
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Brass Shells
+  juice.shells.forEach(s => {
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.rot);
+    ctx.fillStyle = '#d29922';
+    ctx.fillRect(-2, -1, 4, 2);
+    ctx.restore();
+  });
+
+  // SAT Map Obstacles
+  mapObstacles.forEach(obs => {
+    ctx.fillStyle = obs.color;
+    ctx.beginPath();
+    obs.verts.forEach((v, idx) => {
+      if (idx === 0) ctx.moveTo(v.x, v.y);
+      else ctx.lineTo(v.x, v.y);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#484f58';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  if (gameState.scene === 'GAME') {
+    enemies.forEach(e => e.draw());
+    player.draw();
+
+    // Bullets with tracers
+    bullets.forEach(b => {
+      ctx.strokeStyle = b.owner === 'player' ? '#ffdf5d' : '#ff7b72';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(b.x - b.vx * 0.025, b.y - b.vy * 0.025);
+      ctx.stroke();
+    });
+  }
+
+  // Particles
+  juice.particles.forEach(p => {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  // Floating Damage Numbers
+  juice.floatingTexts.forEach(ft => {
+    ctx.globalAlpha = Math.max(0, ft.life / 0.8);
+    ctx.fillStyle = ft.color;
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillText(ft.text, ft.x - 10, ft.y);
+  });
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+
+function loop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  tweens.update(dt);
+  if (gameState.scene === 'GAME') {
+    updateGame(dt);
+  }
+  updateJuice(dt);
+  drawGame();
+
+  requestAnimationFrame(loop);
+}
+
+// Start initial title tween & game loop
+animateScreenIn(document.getElementById('screen-title'));
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

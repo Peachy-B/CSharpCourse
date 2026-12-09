@@ -31,6 +31,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MazeRoguelike", "MazeRoguel
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConsolePlatformer", "ConsolePlatformer\ConsolePlatformer.csproj", "{10B964A7-D947-4567-F7DF-A93D071DF622}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CsTopDownTactical", "CsTopDownTactical\CsTopDownTactical.csproj", "{AEC0D712-7FB0-A3A1-2E8D-F0D4D0B9BABB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -209,6 +211,18 @@ Global
 		{10B964A7-D947-4567-F7DF-A93D071DF622}.Release|x64.Build.0 = Release|Any CPU
 		{10B964A7-D947-4567-F7DF-A93D071DF622}.Release|x86.ActiveCfg = Release|Any CPU
 		{10B964A7-D947-4567-F7DF-A93D071DF622}.Release|x86.Build.0 = Release|Any CPU
+		{AEC0D712-7FB0-A3A1-2E8D-F0D4D0B9BABB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AEC0D712-7FB0-A3A1-2E8D-F0D4D0B9BABB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AEC0D712-7FB0-A3A1-2E8D-F0D4D0B9BABB}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{AEC0D712-7FB0-A3A1-2E8D-F0D4D0B9BABB}.Debug|x64.Build.0 = Debug|Any CPU
+		{AEC0D712-7FB0-A3A1-2E8D-F0D4D0B9BABB}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{AEC0D712-7FB0-A3A1-2E8D-F0D4D0B9BABB}.Debug|x86.Build.0 = Debug|Any CPU
+		{AEC0D712-7FB0-A3A1-2E8D-F0D4D0B9BABB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AEC0D712-7FB0-A3A1-2E8D-F0D4D0B9BABB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AEC0D712-7FB0-A3A1-2E8D-F0D4D0B9BABB}.Release|x64.ActiveCfg = Release|Any CPU
+		{AEC0D712-7FB0-A3A1-2E8D-F0D4D0B9BABB}.Release|x64.Build.0 = Release|Any CPU
+		{AEC0D712-7FB0-A3A1-2E8D-F0D4D0B9BABB}.Release|x86.ActiveCfg = Release|Any CPU
+		{AEC0D712-7FB0-A3A1-2E8D-F0D4D0B9BABB}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

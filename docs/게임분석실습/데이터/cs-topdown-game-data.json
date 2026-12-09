@@ -1,0 +1,238 @@
+{
+  "gameConfig": {
+    "title": "CS: TOP-DOWN TACTICAL",
+    "version": "1.0.0",
+    "startingCash": 800,
+    "maxCash": 16000,
+    "playerDefaults": {
+      "hp": 100,
+      "armor": 0,
+      "moveSpeed": 220,
+      "colliderRadius": 16,
+      "defaultWeaponId": "usp_s"
+    },
+    "controls": {
+      "moveUp": "W",
+      "moveDown": "S",
+      "moveLeft": "A",
+      "moveRight": "D",
+      "reload": "R",
+      "fire": "MouseLeft",
+      "buyMenu": "B"
+    }
+  },
+  "difficultyModules": {
+    "EASY": {
+      "label": "EASY",
+      "enemyHpMultiplier": 0.8,
+      "enemyDamageMultiplier": 0.75,
+      "aiReactionTimeMs": 650,
+      "aiAccuracy": 0.55,
+      "rewardMultiplier": 1.0
+    },
+    "NORMAL": {
+      "label": "NORMAL",
+      "enemyHpMultiplier": 1.0,
+      "enemyDamageMultiplier": 1.0,
+      "aiReactionTimeMs": 400,
+      "aiAccuracy": 0.75,
+      "rewardMultiplier": 1.0
+    },
+    "HARD": {
+      "label": "HARD",
+      "enemyHpMultiplier": 1.25,
+      "enemyDamageMultiplier": 1.3,
+      "aiReactionTimeMs": 220,
+      "aiAccuracy": 0.9,
+      "rewardMultiplier": 1.25
+    }
+  },
+  "armory": {
+    "equipment": [
+      {
+        "id": "kevlar_vest",
+        "name": "Kevlar Vest",
+        "type": "armor",
+        "price": 650,
+        "armorValue": 100,
+        "damageReduction": 0.5
+      }
+    ],
+    "weapons": [
+      {
+        "id": "usp_s",
+        "name": "USP-S",
+        "category": "pistol",
+        "price": 200,
+        "isDefault": true,
+        "damage": 35,
+        "fireRateMs": 250,
+        "magazineSize": 12,
+        "reloadTimeMs": 1400,
+        "bulletSpeed": 1200,
+        "spreadAngle": 2.5,
+        "killReward": 300,
+        "tacticalJuice": {
+          "screenShake": 2.0,
+          "muzzleFlashScale": 0.6,
+          "shellEject": true,
+          "silenced": true
+        }
+      },
+      {
+        "id": "deagle",
+        "name": "Desert Eagle",
+        "category": "pistol",
+        "price": 700,
+        "isDefault": false,
+        "damage": 65,
+        "fireRateMs": 450,
+        "magazineSize": 7,
+        "reloadTimeMs": 1800,
+        "bulletSpeed": 1400,
+        "spreadAngle": 3.5,
+        "killReward": 300,
+        "tacticalJuice": {
+          "screenShake": 6.5,
+          "muzzleFlashScale": 1.3,
+          "shellEject": true,
+          "silenced": false
+        }
+      },
+      {
+        "id": "mp9",
+        "name": "MP9",
+        "category": "smg",
+        "price": 1250,
+        "isDefault": false,
+        "damage": 26,
+        "fireRateMs": 95,
+        "magazineSize": 30,
+        "reloadTimeMs": 1600,
+        "bulletSpeed": 1150,
+        "spreadAngle": 5.0,
+        "killReward": 600,
+        "tacticalJuice": {
+          "screenShake": 2.5,
+          "muzzleFlashScale": 0.9,
+          "shellEject": true,
+          "silenced": false
+        }
+      },
+      {
+        "id": "ak_47",
+        "name": "AK-47",
+        "category": "rifle",
+        "price": 2700,
+        "isDefault": false,
+        "damage": 48,
+        "fireRateMs": 130,
+        "magazineSize": 30,
+        "reloadTimeMs": 2000,
+        "bulletSpeed": 1500,
+        "spreadAngle": 3.0,
+        "killReward": 300,
+        "tacticalJuice": {
+          "screenShake": 5.0,
+          "muzzleFlashScale": 1.4,
+          "shellEject": true,
+          "silenced": false
+        }
+      },
+      {
+        "id": "m4a1_s",
+        "name": "M4A1-S",
+        "category": "rifle",
+        "price": 2900,
+        "isDefault": false,
+        "damage": 42,
+        "fireRateMs": 120,
+        "magazineSize": 25,
+        "reloadTimeMs": 1900,
+        "bulletSpeed": 1550,
+        "spreadAngle": 2.0,
+        "killReward": 300,
+        "tacticalJuice": {
+          "screenShake": 3.5,
+          "muzzleFlashScale": 0.7,
+          "shellEject": true,
+          "silenced": true
+        }
+      }
+    ]
+  },
+  "enemyArchetypes": [
+    {
+      "id": "grunt",
+      "name": "Tactical Grunt",
+      "baseHp": 100,
+      "baseArmor": 0,
+      "moveSpeed": 175,
+      "weaponId": "usp_s",
+      "sightRange": 450,
+      "patrolSpeedRatio": 0.6
+    },
+    {
+      "id": "rusher",
+      "name": "SMG Rusher",
+      "baseHp": 100,
+      "baseArmor": 25,
+      "moveSpeed": 215,
+      "weaponId": "mp9",
+      "sightRange": 400,
+      "patrolSpeedRatio": 0.8
+    },
+    {
+      "id": "heavy",
+      "name": "Armored Enforcer",
+      "baseHp": 120,
+      "baseArmor": 80,
+      "moveSpeed": 150,
+      "weaponId": "ak_47",
+      "sightRange": 520,
+      "patrolSpeedRatio": 0.5
+    }
+  ],
+  "rounds": [
+    {
+      "roundNumber": 1,
+      "enemiesCount": 5,
+      "enemyPool": [
+        "grunt"
+      ],
+      "roundWinBonus": 1400,
+      "roundLossBonus": 900
+    },
+    {
+      "roundNumber": 2,
+      "enemiesCount": 7,
+      "enemyPool": [
+        "grunt",
+        "rusher"
+      ],
+      "roundWinBonus": 1900,
+      "roundLossBonus": 1200
+    },
+    {
+      "roundNumber": 3,
+      "enemiesCount": 9,
+      "enemyPool": [
+        "grunt",
+        "rusher",
+        "heavy"
+      ],
+      "roundWinBonus": 2400,
+      "roundLossBonus": 1500
+    }
+  ],
+  "physicsSAT": {
+    "collisionLayers": {
+      "WALL": 1,
+      "PLAYER": 2,
+      "ENEMY": 4,
+      "PROJECTILE": 8
+    },
+    "resolutionIterations": 4,
+    "pushOutEpsilon": 0.01
+  }
+}
