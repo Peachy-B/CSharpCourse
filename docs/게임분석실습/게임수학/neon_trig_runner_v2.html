@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 삼각함수 FOV 달리기 게임 v2</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #050510; font-family: 'Malgun Gothic', sans-serif; }
+        canvas { display: block; }
+        #ui {
+            position: absolute; top: 20px; left: 20px; color: #fff;
+            pointer-events: none; text-shadow: 0 0 8px rgba(0, 255, 255, 0.8);
+        }
+        h1 { margin: 0 0 10px 0; font-size: 24px; color: #00ffff; }
+        .stat { font-size: 16px; margin-bottom: 5px; }
+        .controls { margin-top: 15px; font-size: 14px; color: #bbb; line-height: 1.7; background: rgba(0, 10, 25, 0.6); padding: 10px 14px; border-radius: 8px; border-left: 3px solid #00ffff; }
+        #gameover {
+            display: none; position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); text-align: center; color: #fff;
+            background: rgba(0, 0, 0, 0.88); padding: 40px; border: 2px solid #ff0055;
+            border-radius: 10px; box-shadow: 0 0 25px #ff0055;
+        }
+        button {
+            margin-top: 20px; padding: 10px 25px; font-size: 18px; cursor: pointer;
+            background: #ff0055; color: #fff; border: none; border-radius: 5px; font-weight: bold;
+        }
+        button:hover { background: #ff3377; }
+    </style>
+</head>
+<body>
+
+<div id="ui">
+    <h1>NEON TRIG-RUNNER v2</h1>
+    <div class="stat">상태: <span id="state-text" style="color:#00ffcc; font-weight:bold;">평상시 (Normal)</span></div>
+    <div class="stat">현재 FOV: <span id="fov-text">75.0</span>°</div>
+    <div class="stat">점수: <span id="score-text">0</span></div>
+    <div class="controls">
+        <b>[조작법]</b><br>
+        • <b>A / D</b> 또는 <b>← / →</b> : 좌우 이동 (벽 끝에서 자동 벽타기)<br>
+        • <b>Space</b> 또는 <b>W / ↑</b> : 점프 / <b>공중 더블 점프</b> / 벽 점프<br>
+        • <b>S / ↓ / Ctrl</b> : <b>슬라이딩</b> (공중 급강하 가능)<br>
+        • <b>Shift</b> : 부스터 가속
+    </div>
+</div>
+
+<div id="gameover">
+    <h2 style="color:#ff0055; margin-top:0;">GAME OVER</h2>
+    <p>최종 점수: <span id="final-score">0</span></p>
+    <button onclick="resetGame()">다시 시작</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let width = canvas.width = window.innerWidth;
+    let height = canvas.height = window.innerHeight;
+
+    window.addEventListener('resize', () => {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+    });
+
+    // 트랙 및 렌더링 설정
+    const trackWidth = 10;
+    const wallHeight = 6;
+    const renderDistance = 120;
+
+    let isGameOver = false;
+    let score = 0;
+    let time = 0;
+    let distance = 0;
+
+    // 무작위 곡선 코너 제어 변수
+    let currentCurve = 0;      // 현재 도로 곡률
+    let targetCurve = 0;       // 목표 도로 곡률
+    let curveTimer = 0;        // 다음 곡선 변경까지 남은 시간
+    let verticalCurve = 0;     // 언덕/내리막 곡률
+    let targetVerticalCurve = 0;
+
+    // 플레이어 상태
+    const player = {
+        x: 0,
+        y: 0.5,
+        z: 4,
+        w: 1.0,
+        h: 1.0,
+        d: 1.0,
+        jumpsUsed: 0,
+        maxJumps: 2,
+        isSliding: false,
+        slideTimer: 0
+    };
+
+    let velocityY = 0;
+    const gravity = -0.026;
+    let isGrounded = true;
+    let currentState = 'NORMAL'; // 'NORMAL', 'BOOST', 'WALLRUN', 'SLIDE'
+    let wallSide = 0; // -1: 왼쪽 벽, 1: 오른쪽 벽, 0: 없음
+
+    // 카메라 상태
+    let cameraX = 0;
+    let cameraY = 2.6;
+    const cameraZ = 0;
+    let currentFov = 75;
+    let currentRoll = 0;
+
+    const keys = { left: false, right: false, boost: false, slide: false };
+    const obstacles = [];
+    let gridOffsetZ = 0;
+
+    // 점프 및 더블 점프 실행 함수
+    function triggerJump() {
+        if (isGameOver) return;
+
+        // 슬라이딩 중 점프 시 슬라이딩 즉시 해제
+        if (player.isSliding) {
+            player.isSliding = false;
+            player.slideTimer = 0;
+        }
+
+        if (currentState === 'WALLRUN') {
+            // 벽 점프
+            velocityY = 0.48;
+            isGrounded = false;
+            player.x -= wallSide * 1.6;
+            player.jumpsUsed = 1; // 벽 점프 후 공중에서 1회 추가 점프 가능
+        } else if (isGrounded || player.jumpsUsed < player.maxJumps) {
+            // 1단 점프 및 2단(더블) 점프
+            velocityY = (player.jumpsUsed === 0) ? 0.46 : 0.42;
+            isGrounded = false;
+            player.jumpsUsed++;
+        }
+    }
+
+    // 키보드 입력 이벤트
+    window.addEventListener('keydown', (e) => {
+        if (e.repeat) return;
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.boost = true;
+
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+            triggerJump();
+        }
+
+        if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'ControlLeft') {
+            keys.slide = true;
+            if (!isGrounded && currentState !== 'WALLRUN') {
+                // 공중에서 누르면 빠르게 급강하(Fast Fall) 후 착지 슬라이딩
+                velocityY = -0.65;
+            }
+            if (currentState !== 'WALLRUN') {
+                player.isSliding = true;
+                player.slideTimer = 42; // 약 0.7초간 슬라이딩 유지
+            }
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.boost = false;
+        if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'ControlLeft') {
+            keys.slide = false;
+        }
+    });
+
+    // 3D -> 2D 원근 투영 함수 (무작위 곡선 코너 오프셋 + 삼각함수 FOV 적용)
+    function project(x, y, z) {
+        const dz = z - cameraZ;
+        if (dz <= 0.1) return null;
+
+        // 깊이에 따른 곡선 코너 휘어짐 계산 (플레이어 위치 z=4 기준점 보정)
+        const curveDist = Math.max(0, z - player.z);
+        const curveOffsetX = currentCurve * Math.pow(curveDist, 2) * 0.0022;
+        const curveOffsetY = verticalCurve * Math.pow(curveDist, 2) * 0.0008;
+
+        // 카메라 위치 기준 상대 좌표
+        let rx = (x + curveOffsetX) - cameraX;
+        let ry = (y + curveOffsetY) - cameraY;
+
+        // 카메라 Roll(기울기) 회전 변환
+        const cosR = Math.cos(currentRoll);
+        const sinR = Math.sin(currentRoll);
+        const rotX = rx * cosR - ry * sinR;
+        const rotY = rx * sinR + ry * cosR;
+
+        // 시야각(FOV) 기반 투영 스케일: f = (height / 2) / tan(FOV / 2)
+        const fovRad = (currentFov * Math.PI) / 180;
+        const focalLength = (height / 2) / Math.tan(fovRad / 2);
+
+        const scale = focalLength / dz;
+        const screenX = width / 2 + rotX * scale;
+        const screenY = height / 2 - rotY * scale;
+
+        return { x: screenX, y: screenY, scale: scale };
+    }
+
+    // 3D 직육면체 그리기
+    function drawBox(cx, cy, cz, w, h, d, strokeColor, fillColor) {
+        const hw = w / 2, hh = h / 2, hd = d / 2;
+        const vertices = [
+            { x: cx - hw, y: cy - hh, z: cz - hd },
+            { x: cx + hw, y: cy - hh, z: cz - hd },
+            { x: cx + hw, y: cy + hh, z: cz - hd },
+            { x: cx - hw, y: cy + hh, z: cz - hd },
+            { x: cx - hw, y: cy - hh, z: cz + hd },
+            { x: cx + hw, y: cy - hh, z: cz + hd },
+            { x: cx + hw, y: cy + hh, z: cz + hd },
+            { x: cx - hw, y: cy + hh, z: cz + hd }
+        ];
+
+        const p = vertices.map(v => project(v.x, v.y, v.z));
+        if (p.some(pt => pt === null)) return;
+
+        const faces = [
+            [4, 5, 6, 7],
+            [0, 1, 5, 4],
+            [2, 3, 7, 6],
+            [0, 3, 7, 4],
+            [1, 2, 6, 5],
+            [0, 1, 2, 3]
+        ];
+
+        ctx.strokeStyle = strokeColor;
+        ctx.fillStyle = fillColor;
+        ctx.lineWidth = 2;
+
+        faces.forEach(face => {
+            ctx.beginPath();
+            ctx.moveTo(p[face[0]].x, p[face[0]].y);
+            for (let i = 1; i < face.length; i++) {
+                ctx.lineTo(p[face[i]].x, p[face[i]].y);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+        });
+    }
+
+    // 곡선 트랙(바닥 그리드 및 양쪽 벽) 세그먼트 단위 렌더링
+    function drawTrack() {
+        const halfW = trackWidth / 2;
+        const step = 4;
+
+        // 1. 벽면 및 바닥 세그먼트 그리기 (곡선 표현을 위해 짧은 구간으로 분할)
+        for (let z = 1; z < renderDistance; z += step) {
+            const zNext = Math.min(renderDistance, z + step);
+            const alpha = Math.max(0, 1 - z / renderDistance);
+
+            // 왼쪽 벽 세그먼트
+            const lw = [
+                project(-halfW, 0, z), project(-halfW, wallHeight, z),
+                project(-halfW, wallHeight, zNext), project(-halfW, 0, zNext)
+            ];
+            if (lw.every(pt => pt !== null)) {
+                ctx.beginPath();
+                ctx.moveTo(lw[0].x, lw[0].y);
+                lw.slice(1).forEach(pt => ctx.lineTo(pt.x, pt.y));
+                ctx.closePath();
+                ctx.fillStyle = (wallSide === -1) ? `rgba(255, 0, 255, ${alpha * 0.28})` : `rgba(0, 40, 100, ${alpha * 0.2})`;
+                ctx.fill();
+            }
+
+            // 오른쪽 벽 세그먼트
+            const rw = [
+                project(halfW, 0, z), project(halfW, wallHeight, z),
+                project(halfW, wallHeight, zNext), project(halfW, 0, zNext)
+            ];
+            if (rw.every(pt => pt !== null)) {
+                ctx.beginPath();
+                ctx.moveTo(rw[0].x, rw[0].y);
+                rw.slice(1).forEach(pt => ctx.lineTo(pt.x, pt.y));
+                ctx.closePath();
+                ctx.fillStyle = (wallSide === 1) ? `rgba(255, 0, 255, ${alpha * 0.28})` : `rgba(0, 40, 100, ${alpha * 0.2})`;
+                ctx.fill();
+            }
+
+            // 세로 레인 선분 연결
+            const lanes = 5;
+            for (let i = 0; i <= lanes; i++) {
+                const lx = -halfW + (trackWidth / lanes) * i;
+                const p1 = project(lx, 0, z);
+                const p2 = project(lx, 0, zNext);
+                if (p1 && p2) {
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.strokeStyle = (i === 0 || i === lanes)
+                        ? `rgba(0, 255, 255, ${alpha * 0.9})`
+                        : `rgba(0, 255, 255, ${alpha * 0.25})`;
+                    ctx.lineWidth = (i === 0 || i === lanes) ? 2.5 : 1;
+                    ctx.stroke();
+                }
+            }
+
+            // 벽 상단 네온 라인
+            const lt1 = project(-halfW, wallHeight, z), lt2 = project(-halfW, wallHeight, zNext);
+            const rt1 = project(halfW, wallHeight, z), rt2 = project(halfW, wallHeight, zNext);
+            if (lt1 && lt2 && rt1 && rt2) {
+                ctx.strokeStyle = `rgba(0, 130, 255, ${alpha * 0.7})`;
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.moveTo(lt1.x, lt1.y); ctx.lineTo(lt2.x, lt2.y); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(rt1.x, rt1.y); ctx.lineTo(rt2.x, rt2.y); ctx.stroke();
+            }
+        }
+
+        // 2. 바닥 & 벽 가로 그리드 (속도감 연출)
+        const spacing = 6;
+        for (let z = spacing - (gridOffsetZ % spacing); z < renderDistance; z += spacing) {
+            if (z <= 1) continue;
+            const alpha = Math.max(0, 1 - z / renderDistance);
+            const pL0 = project(-halfW, 0, z);
+            const pR0 = project(halfW, 0, z);
+            const pLH = project(-halfW, wallHeight, z);
+            const pRH = project(halfW, wallHeight, z);
+
+            if (pL0 && pR0 && pLH && pRH) {
+                ctx.strokeStyle = `rgba(0, 255, 255, ${alpha * 0.45})`;
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(pLH.x, pLH.y);
+                ctx.lineTo(pL0.x, pL0.y);
+                ctx.lineTo(pR0.x, pR0.y);
+                ctx.lineTo(pRH.x, pRH.y);
+                ctx.stroke();
+            }
+        }
+    }
+
+    // 다양한 장애물 생성 (일반 낮은 장애물 / 슬라이딩용 공중 게이트 장애물)
+    function spawnObstacle() {
+        const rand = Math.random();
+        if (rand < 0.35) {
+            // [유형 1: 슬라이딩 장애물] 바닥에서 띄워져 있어 슬라이딩으로 통과하거나 2단 점프로 넘어야 함
+            const w = 3.4;
+            const x = (Math.random() - 0.5) * (trackWidth - w);
+            obstacles.push({
+                type: 'HIGH_GATE',
+                x: x,
+                y: 1.55, // 바닥(0) ~ 0.65까지는 비어 있음 (슬라이딩 높이 0.45 통과 가능)
+                z: renderDistance,
+                w: w,
+                h: 1.8,
+                d: 1.5
+            });
+        } else {
+            // [유형 2: 일반 바닥 장애물] 좌우 회피 또는 점프
+            const w = 2.2;
+            const x = (Math.random() - 0.5) * (trackWidth - w);
+            obstacles.push({
+                type: 'LOW_BLOCK',
+                x: x,
+                y: 0.75,
+                z: renderDistance,
+                w: w,
+                h: 1.5,
+                d: 1.5
+            });
+        }
+    }
+
+    function updateAndDraw() {
+        requestAnimationFrame(updateAndDraw);
+        if (isGameOver) return;
+
+        time += 0.05;
+        let speed = 0.72;
+
+        // 무작위 곡선 코너 갱신 로직
+        curveTimer--;
+        if (curveTimer <= 0) {
+            // -1.2 ~ +1.2 사이의 무작위 좌/우 커브 및 직선 구간 생성
+            const choices = [-1.1, -0.75, 0, 0, 0.75, 1.1];
+            targetCurve = choices[Math.floor(Math.random() * choices.length)];
+            targetVerticalCurve = (Math.random() - 0.5) * 0.6;
+            curveTimer = 140 + Math.floor(Math.random() * 140); // 약 2.5~4.5초마다 코너 변화
+        }
+        currentCurve += (targetCurve - currentCurve) * 0.015;
+        verticalCurve += (targetVerticalCurve - verticalCurve) * 0.015;
+
+        // 좌우 이동 및 곡선 코너 원심력 미세 반영
+        const moveSpeed = 0.19;
+        if (keys.left) player.x -= moveSpeed;
+        if (keys.right) player.x += moveSpeed;
+
+        // 트랙 경계 및 벽타기 판정
+        const maxBound = trackWidth / 2 - player.w / 2;
+        wallSide = 0;
+        if (player.x <= -maxBound) {
+            player.x = -maxBound;
+            if (keys.left) {
+                wallSide = -1;
+                player.isSliding = false;
+            }
+        } else if (player.x >= maxBound) {
+            player.x = maxBound;
+            if (keys.right) {
+                wallSide = 1;
+                player.isSliding = false;
+            }
+        }
+
+        // 슬라이딩 히트박스 및 타이머 업데이트
+        if (player.isSliding) {
+            player.h = 0.45;
+            if (!keys.slide) {
+                player.slideTimer--;
+                if (player.slideTimer <= 0) player.isSliding = false;
+            }
+        } else {
+            player.h = 1.0;
+        }
+
+        // 중력 및 벽타기 높이 처리
+        if (wallSide !== 0) {
+            velocityY = Math.max(velocityY - 0.005, -0.02);
+            if (player.y < 2.3) player.y += 0.1;
+            player.jumpsUsed = 0;
+        } else {
+            velocityY += gravity;
+        }
+        player.y += velocityY;
+
+        // 바닥 착지 판정 (플레이어 높이의 절반을 기준으로 바닥 y=0에 맞춤)
+        const groundY = player.h / 2;
+        if (player.y <= groundY) {
+            player.y = groundY;
+            velocityY = 0;
+            isGrounded = true;
+            player.jumpsUsed = 0;
+        }
+
+        // =========================================================================
+        // ★ 핵심 로직: 상태별 삼각함수를 활용한 시야각(FOV) 및 카메라 연출 ★
+        // =========================================================================
+        let targetFov = 75;
+        let targetRoll = currentCurve * 0.08; // 곡선 코너 진입 시 도로 방향으로 미세하게 기울어짐
+        const stateText = document.getElementById('state-text');
+
+        if (wallSide !== 0) {
+            // [상태 1: 벽타기] cos 함수로 파도처럼 부드럽게 좁아졌다 넓어지는 시야각
+            currentState = 'WALLRUN';
+            speed = 0.98;
+            targetFov = 85 + Math.cos(time * 2.5) * 6; // 79도 ~ 91도 진동
+            targetRoll += wallSide * (Math.PI / 9);  // 벽 반대쪽으로 카메라 20도 기울임
+            stateText.innerText = "벽타기 (Wall-Run)";
+            stateText.style.color = "#ff00ff";
+
+        } else if (player.isSliding && isGrounded) {
+            // [상태 2: 슬라이딩] 지면에 낮게 깔리는 느낌의 좁고 날카로운 시야각 + cos 진동
+            currentState = 'SLIDE';
+            speed = keys.boost ? 1.45 : 0.88;
+            targetFov = 68 + Math.cos(time * 4.0) * 2.5; // 65.5도 ~ 70.5도 집중 시야각
+            targetRoll += Math.sin(time * 3) * 0.02;
+            stateText.innerText = "슬라이딩 (Slide)";
+            stateText.style.color = "#00aaff";
+
+        } else if (keys.boost) {
+            // [상태 3: 부스터] 빠른 주기의 sin 함수로 속도감과 엔진 진동 표현
+            currentState = 'BOOST';
+            speed = 1.5;
+            targetFov = 102 + Math.sin(time * 8) * 3.5; // 98.5도 ~ 105.5도 빠른 진동
+            targetRoll += Math.sin(time * 6) * 0.03;
+            stateText.innerText = "부스터 (Booster!)";
+            stateText.style.color = "#ffaa00";
+
+        } else if (!isGrounded && player.jumpsUsed >= 2) {
+            // [더블 점프 체공 상태] 공중 도약감 표현
+            currentState = 'DOUBLE_JUMP';
+            speed = 0.82;
+            targetFov = 82 + Math.sin(time * 3) * 3.0;
+            stateText.innerText = "더블 점프! (Double Jump)";
+            stateText.style.color = "#55ff55";
+
+        } else {
+            // [상태 4: 평상시] 달리는 발걸음 리듬에 맞춘 완만한 sin 파동 시야각
+            currentState = 'NORMAL';
+            speed = 0.72;
+            targetFov = 75 + Math.sin(time * 1.5) * 2.5; // 72.5도 ~ 77.5도 호흡 리듬
+            targetRoll += Math.sin(time * 1.5) * 0.015;
+            stateText.innerText = "평상시 (Normal)";
+            stateText.style.color = "#00ffcc";
+        }
+
+        // 선형 보간으로 시야각과 카메라 기울기를 부드럽게 연결
+        currentFov += (targetFov - currentFov) * 0.12;
+        currentRoll += (targetRoll - currentRoll) * 0.12;
+
+        // 카메라 위치 추적 (슬라이딩 시 카메라 높이도 낮아짐)
+        const targetCamY = player.isSliding ? 1.55 : (player.y + 2.1);
+        cameraX += (player.x * 0.65 - cameraX) * 0.15;
+        cameraY += (targetCamY - cameraY) * 0.15;
+
+        document.getElementById('fov-text').innerText = currentFov.toFixed(1);
+
+        // 화면 초기화
+        ctx.fillStyle = '#050510';
+        ctx.fillRect(0, 0, width, height);
+
+        // 트랙 그리기
+        gridOffsetZ += speed;
+        drawTrack();
+
+        // 장애물 생성 및 업데이트
+        if (Math.random() < (keys.boost ? 0.055 : 0.032)) spawnObstacle();
+
+        obstacles.sort((a, b) => b.z - a.z);
+
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+            const obs = obstacles[i];
+            obs.z -= speed;
+
+            if (obs.type === 'HIGH_GATE') {
+                // 슬라이딩 통과용 공중 게이트 장애물 (보라/주황 네온)
+                drawBox(obs.x, obs.y, obs.z, obs.w, obs.h, obs.d, '#ff8800', 'rgba(255, 136, 0, 0.35)');
+            } else {
+                // 일반 바닥 장애물 (붉은 네온)
+                drawBox(obs.x, obs.y, obs.z, obs.w, obs.h, obs.d, '#ff0055', 'rgba(255, 0, 85, 0.35)');
+            }
+
+            // 충돌 판정 (AABB)
+            const dx = Math.abs(player.x - obs.x);
+            const dy = Math.abs(player.y - obs.y);
+            const dz = Math.abs(player.z - obs.z);
+
+            if (dx < (player.w + obs.w) * 0.45 && dy < (player.h + obs.h) * 0.45 && dz < (player.d + obs.d) * 0.45) {
+                isGameOver = true;
+                document.getElementById('final-score').innerText = Math.floor(score);
+                document.getElementById('gameover').style.display = 'block';
+            }
+
+            if (obs.z < 1) {
+                obstacles.splice(i, 1);
+            }
+        }
+
+        // 플레이어 그리기
+        let playerColor = '#00ffcc';
+        let playerFill = 'rgba(0, 255, 204, 0.4)';
+        if (currentState === 'WALLRUN') {
+            playerColor = '#ff00ff'; playerFill = 'rgba(255, 0, 255, 0.45)';
+        } else if (currentState === 'SLIDE') {
+            playerColor = '#00aaff'; playerFill = 'rgba(0, 170, 255, 0.45)';
+        } else if (currentState === 'BOOST') {
+            playerColor = '#ffaa00'; playerFill = 'rgba(255, 170, 0, 0.45)';
+        } else if (currentState === 'DOUBLE_JUMP') {
+            playerColor = '#55ff55'; playerFill = 'rgba(85, 255, 85, 0.45)';
+        }
+
+        drawBox(player.x, player.y, player.z, player.w, player.h, player.d, playerColor, playerFill);
+
+        // 점수 업데이트
+        score += speed * 0.5;
+        document.getElementById('score-text').innerText = Math.floor(score);
+    }
+
+    function resetGame() {
+        obstacles.length = 0;
+        player.x = 0;
+        player.y = 0.5;
+        player.h = 1.0;
+        player.jumpsUsed = 0;
+        player.isSliding = false;
+        velocityY = 0;
+        currentCurve = 0;
+        targetCurve = 0;
+        score = 0;
+        isGameOver = false;
+        document.getElementById('gameover').style.display = 'none';
+    }
+
+    updateAndDraw();
+</script>
+</body>
+</html>

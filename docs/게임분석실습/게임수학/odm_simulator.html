@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>2D 벡터 입체기동장치 시뮬레이터</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: #12141d;
+      color: #e2e8f0;
+      font-family: 'Malgun Gothic', sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    canvas { display: block; }
+    #ui {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      background: rgba(18, 20, 29, 0.8);
+      padding: 14px 18px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      pointer-events: none;
+      line-height: 1.6;
+      font-size: 14px;
+    }
+    h1 { font-size: 18px; color: #38bdf8; margin-bottom: 6px; }
+    .key {
+      display: inline-block;
+      background: #334155;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: bold;
+      color: #f8fafc;
+      font-size: 12px;
+    }
+    .legend { margin-top: 8px; font-size: 12px; color: #94a3b8; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <h1>입체기동장치 2D 벡터 시뮬레이터</h1>
+    <div><span class="key">마우스 좌클릭 (유지)</span> : 목표 지점으로 와이어 발사 & 권취</div>
+    <div><span class="key">Space (유지)</span> : 가스 분사 (속도/마우스 방향 가속)</div>
+    <div><span class="key">A</span> / <span class="key">D</span> : 공중 좌/우 미세 제어</div>
+    <div><span class="key">R</span> : 위치 초기화</div>
+    <div class="legend">
+      <span class="dot" style="background:#22c55e;"></span>속도 벡터(Velocity) &nbsp;
+      <span class="dot" style="background:#ef4444;"></span>와이어 장력 벡터(Tension)
+    </div>
+  </div>
+  <canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+class Vec2 {
+  constructor(x = 0, y = 0) { this.x = x; this.y = y; }
+  add(v) { return new Vec2(this.x + v.x, this.y + v.y); }
+  sub(v) { return new Vec2(this.x - v.x, this.y - v.y); }
+  mult(n) { return new Vec2(this.x * n, this.y * n); }
+  mag() { return Math.hypot(this.x, this.y); }
+  normalize() {
+    const m = this.mag();
+    return m === 0 ? new Vec2(0, 0) : new Vec2(this.x / m, this.y / m);
+  }
+  dot(v) { return this.x * v.x + this.y * v.y; }
+}
+
+const GRAVITY = new Vec2(0, 0.38);
+const MAX_WIRE_LENGTH = 700;
+const REEL_ACCEL = 0.65;
+const GAS_ACCEL = 0.55;
+const AIR_DRAG = 0.994;
+
+let camera = new Vec2(0, 0);
+let mouse = new Vec2(0, 0);
+let keys = {};
+
+const player = {
+  pos: new Vec2(200, 300),
+  vel: new Vec2(0, 0),
+  radius: 12,
+  gas: 100,
+  wire: {
+    active: false,
+    anchor: null,
+    length: 0
+  },
+  reset() {
+    this.pos = new Vec2(200, 300);
+    this.vel = new Vec2(0, 0);
+    this.gas = 100;
+    this.wire.active = false;
+  }
+};
+
+const buildings = [];
+for (let i = -5; i < 40; i++) {
+  const w = 120 + Math.random() * 140;
+  const h = 250 + Math.random() * 450;
+  const x = i * 320 + Math.random() * 60;
+  const y = 900 - h;
+  buildings.push({ x, y, w, h });
+}
+
+let particles = [];
+
+window.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+});
+
+window.addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
+  const worldMouse = mouse.add(camera);
+  const dir = worldMouse.sub(player.pos).normalize();
+  
+  let closestHit = null;
+  let minDist = MAX_WIRE_LENGTH;
+
+  for (let b of buildings) {
+    const hit = rayRectIntersect(player.pos, dir, b);
+    if (hit) {
+      const d = hit.sub(player.pos).mag();
+      if (d < minDist) {
+        minDist = d;
+        closestHit = hit;
+      }
+    }
+  }
+
+  if (closestHit) {
+    player.wire.active = true;
+    player.wire.anchor = closestHit;
+    player.wire.length = minDist;
+  }
+});
+
+window.addEventListener('mouseup', e => {
+  if (e.button === 0) {
+    player.wire.active = false;
+  }
+});
+
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyR') player.reset();
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+function rayRectIntersect(origin, dir, rect) {
+  let tmin = (rect.x - origin.x) / dir.x;
+  let tmax = (rect.x + rect.w - origin.x) / dir.x;
+  if (tmin > tmax) [tmin, tmax] = [tmax, tmin];
+
+  let tymin = (rect.y - origin.y) / dir.y;
+  let tymax = (rect.y + rect.h - origin.y) / dir.y;
+  if (tymin > tymax) [tymin, tymax] = [tymax, tymin];
+
+  if ((tmin > tymax) || (tymin > tmax)) return null;
+  if (tymin > tmin) tmin = tymin;
+  if (tmin < 0) return null;
+
+  return origin.add(dir.mult(tmin));
+}
+
+function drawArrow(from, vec, color, scale = 1) {
+  const to = from.add(vec.mult(scale));
+  if (vec.mag() * scale < 5) return;
+  const angle = Math.atan2(to.y - from.y, to.x - from.x);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.lineTo(to.x, to.y);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(to.x, to.y);
+  ctx.lineTo(to.x - 8 * Math.cos(angle - Math.PI / 6), to.y - 8 * Math.sin(angle - Math.PI / 6));
+  ctx.lineTo(to.x - 8 * Math.cos(angle + Math.PI / 6), to.y - 8 * Math.sin(angle + Math.PI / 6));
+  ctx.closePath();
+  ctx.fill();
+}
+
+let currentTensionVec = new Vec2(0, 0);
+
+function update() {
+  currentTensionVec = new Vec2(0, 0);
+
+  player.vel = player.vel.add(GRAVITY);
+
+  if (keys['KeyA']) player.vel.x -= 0.15;
+  if (keys['KeyD']) player.vel.x += 0.15;
+
+  if (keys['Space'] && player.gas > 0) {
+    player.gas = Math.max(0, player.gas - 0.35);
+    const worldMouse = mouse.add(camera);
+    const thrustDir = worldMouse.sub(player.pos).normalize();
+    player.vel = player.vel.add(thrustDir.mult(GAS_ACCEL));
+
+    for (let i = 0; i < 3; i++) {
+      particles.push({
+        pos: new Vec2(player.pos.x, player.pos.y),
+        vel: thrustDir.mult(-4 - Math.random() * 4).add(new Vec2((Math.random()-0.5)*2, (Math.random()-0.5)*2)),
+        life: 1.0
+      });
+    }
+  } else {
+    player.gas = Math.min(100, player.gas + 0.12);
+  }
+
+  if (player.wire.active) {
+    const toAnchor = player.wire.anchor.sub(player.pos);
+    const dist = toAnchor.mag();
+    const dir = toAnchor.normalize();
+
+    const pullForce = dir.mult(REEL_ACCEL);
+    player.vel = player.vel.add(pullForce);
+    currentTensionVec = pullForce.mult(45);
+
+    if (dist > player.wire.length) {
+      const radialSpeed = player.vel.dot(dir);
+      if (radialSpeed < 0) {
+        player.vel = player.vel.sub(dir.mult(radialSpeed));
+      }
+      player.pos = player.wire.anchor.sub(dir.mult(player.wire.length));
+    } else {
+      player.wire.length = dist;
+    }
+  }
+
+  player.vel = player.vel.mult(AIR_DRAG);
+  player.pos = player.pos.add(player.vel);
+
+  if (player.pos.y + player.radius > 900) {
+    player.pos.y = 900 - player.radius;
+    player.vel.y = 0;
+    player.vel.x *= 0.85;
+    player.gas = Math.min(100, player.gas + 0.8);
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    let p = particles[i];
+    p.pos = p.pos.add(p.vel);
+    p.life -= 0.04;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  const targetCamX = player.pos.x - canvas.width * 0.35 + player.vel.x * 12;
+  const targetCamY = player.pos.y - canvas.height * 0.55 + player.vel.y * 8;
+  camera.x += (targetCamX - camera.x) * 0.1;
+  camera.y += (targetCamY - camera.y) * 0.1;
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.save();
+  ctx.translate(-camera.x, -camera.y);
+
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  const gridSize = 100;
+  const startX = Math.floor(camera.x / gridSize) * gridSize;
+  const startY = Math.floor(camera.y / gridSize) * gridSize;
+  for (let x = startX; x < camera.x + canvas.width; x += gridSize) {
+    ctx.beginPath(); ctx.moveTo(x, camera.y); ctx.lineTo(x, camera.y + canvas.height); ctx.stroke();
+  }
+  for (let y = startY; y < camera.y + canvas.height; y += gridSize) {
+    ctx.beginPath(); ctx.moveTo(camera.x, y); ctx.lineTo(camera.x + canvas.width, y); ctx.stroke();
+  }
+
+  for (let b of buildings) {
+    ctx.fillStyle = '#1e2536';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.strokeRect(b.x, b.y, b.w, b.h);
+  }
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(camera.x - 500, 900, canvas.width + 1000, 500);
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(camera.x - 500, 900); ctx.lineTo(camera.x + canvas.width + 500, 900); ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(player.pos.x, player.pos.y, MAX_WIRE_LENGTH, 0, Math.PI * 2);
+  ctx.stroke();
+
+  for (let p of particles) {
+    ctx.fillStyle = `rgba(226, 232, 240, ${p.life * 0.6})`;
+    ctx.beginPath();
+    ctx.arc(p.pos.x, p.pos.y, 4 * p.life, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (player.wire.active) {
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(player.pos.x, player.pos.y);
+    ctx.lineTo(player.wire.anchor.x, player.wire.anchor.y);
+    ctx.stroke();
+
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(player.wire.anchor.x, player.wire.anchor.y, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.arc(player.pos.x, player.pos.y, player.radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawArrow(player.pos, player.vel, '#22c55e', 4);
+  if (player.wire.active) {
+    drawArrow(player.pos, currentTensionVec, '#ef4444', 1);
+  }
+
+  ctx.restore();
+
+  const speed = Math.round(player.vel.mag() * 10);
+  ctx.fillStyle = 'rgba(18, 20, 29, 0.8)';
+  ctx.fillRect(canvas.width - 220, 16, 204, 70);
+  ctx.strokeStyle = '#334155';
+  ctx.strokeRect(canvas.width - 220, 16, 204, 70);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '14px Malgun Gothic';
+  ctx.fillText(`속도: ${speed} km/h`, canvas.width - 205, 40);
+
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(canvas.width - 205, 52, 174, 14);
+  ctx.fillStyle = player.gas > 25 ? '#38bdf8' : '#ef4444';
+  ctx.fillRect(canvas.width - 205, 52, 174 * (player.gas / 100), 14);
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>

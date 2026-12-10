@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>2D 벡터 외적 유도 화살 게임</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #121212;
+            color: #ffffff;
+            font-family: 'Malgun Gothic', sans-serif;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+        }
+        h1 {
+            margin: 0 0 10px 0;
+            font-size: 20px;
+            color: #00ffcc;
+        }
+        p {
+            margin: 5px 0;
+            font-size: 14px;
+            color: #cccccc;
+        }
+        #score-board {
+            font-size: 24px;
+            font-weight: bold;
+            color: #ffdd00;
+            margin-top: 10px;
+        }
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            display: none;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 30px 50px;
+            border: 2px solid #ff4444;
+            border-radius: 10px;
+        }
+        button {
+            margin-top: 20px;
+            padding: 10px 25px;
+            font-size: 16px;
+            background-color: #00ffcc;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #00ccaa;
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui">
+    <h1>🏹 벡터 외적 유도 화살 (2D Cross Product)</h1>
+    <p>마우스 커서를 움직여 화살을 조종하고 빨간 적을 처치하세요.</p>
+    <p id="vector-info">외적(Cross Product) 값: 0.00 (직진)</p>
+    <div id="score-board">점수: 0</div>
+</div>
+
+<div id="game-over">
+    <h2 style="color: #ff4444; margin-top: 0;">게임 오버!</h2>
+    <p id="final-score" style="font-size: 18px;">최종 점수: 0</p>
+    <button onclick="resetGame()">다시 시작</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const vectorInfo = document.getElementById('vector-info');
+    const scoreBoard = document.getElementById('score-board');
+    const gameOverScreen = document.getElementById('game-over');
+    const finalScoreText = document.getElementById('final-score');
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    window.addEventListener('resize', () => {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    });
+
+    let score = 0;
+    let isGameOver = false;
+    let mouse = { x: canvas.width / 2, y: canvas.height / 2 };
+
+    window.addEventListener('mousemove', (e) => {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+    });
+
+    const arrow = {
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        angle: 0,
+        speed: 6,
+        turnSpeed: 0.08,
+        trail: []
+    };
+
+    let enemies = [];
+    let enemySpawnTimer = 0;
+    let particles = [];
+
+    function spawnEnemy() {
+        const radius = 15 + Math.random() * 10;
+        let x, y;
+        if (Math.random() < 0.5) {
+            x = Math.random() < 0.5 ? -radius : canvas.width + radius;
+            y = Math.random() * canvas.height;
+        } else {
+            x = Math.random() * canvas.width;
+            y = Math.random() < 0.5 ? -radius : canvas.height + radius;
+        }
+
+        const angleToCenter = Math.atan2(canvas.height / 2 - y, canvas.width / 2 - x) + (Math.random() - 0.5) * 0.5;
+        const speed = 1.5 + Math.random() * 2 + (score * 0.02);
+
+        enemies.push({
+            x: x,
+            y: y,
+            vx: Math.cos(angleToCenter) * speed,
+            vy: Math.sin(angleToCenter) * speed,
+            radius: radius,
+            color: '#ff4444'
+        });
+    }
+
+    function createExplosion(x, y, color) {
+        for (let i = 0; i < 15; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = Math.random() * 5 + 1;
+            particles.push({
+                x: x,
+                y: y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                life: 1.0,
+                color: color
+            });
+        }
+    }
+
+    function update() {
+        if (isGameOver) return;
+
+        const forwardX = Math.cos(arrow.angle);
+        const forwardY = Math.sin(arrow.angle);
+
+        const toTargetX = mouse.x - arrow.x;
+        const toTargetY = mouse.y - arrow.y;
+        const distToTarget = Math.hypot(toTargetX, toTargetY);
+
+        let crossProduct = 0;
+
+        if (distToTarget > 5) {
+            const targetDirX = toTargetX / distToTarget;
+            const targetDirY = toTargetY / distToTarget;
+
+            crossProduct = forwardX * targetDirY - forwardY * targetDirX;
+
+            if (crossProduct > 0.01) {
+                arrow.angle += arrow.turnSpeed;
+            } else if (crossProduct < -0.01) {
+                arrow.angle -= arrow.turnSpeed;
+            }
+        }
+
+        let turnState = "직진";
+        if (crossProduct > 0.05) turnState = "우회전 (시계 방향)";
+        else if (crossProduct < -0.05) turnState = "좌회전 (반시계 방향)";
+        vectorInfo.innerText = `외적(Cross Product) 값: ${crossProduct.toFixed(3)} → ${turnState}`;
+
+        arrow.x += Math.cos(arrow.angle) * arrow.speed;
+        arrow.y += Math.sin(arrow.angle) * arrow.speed;
+
+        arrow.trail.push({ x: arrow.x, y: arrow.y });
+        if (arrow.trail.length > 25) {
+            arrow.trail.shift();
+        }
+
+        if (arrow.x < 0 || arrow.x > canvas.width || arrow.y < 0 || arrow.y > canvas.height) {
+            triggerGameOver();
+        }
+
+        enemySpawnTimer++;
+        if (enemySpawnTimer > Math.max(20, 60 - Math.floor(score / 5))) {
+            spawnEnemy();
+            enemySpawnTimer = 0;
+        }
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            let e = enemies[i];
+            e.x += e.vx;
+            e.y += e.vy;
+
+            const dist = Math.hypot(arrow.x - e.x, arrow.y - e.y);
+            if (dist < e.radius + 10) {
+                createExplosion(e.x, e.y, e.color);
+                enemies.splice(i, 1);
+                score += 10;
+                scoreBoard.innerText = `점수: ${score}`;
+                continue;
+            }
+
+            if (e.x < -100 || e.x > canvas.width + 100 || e.y < -100 || e.y > canvas.height + 100) {
+                enemies.splice(i, 1);
+            }
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.03;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+    }
+
+    function draw() {
+        ctx.fillStyle = 'rgba(18, 18, 18, 0.3)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.beginPath();
+        ctx.arc(mouse.x, mouse.y, 8, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(0, 255, 204, 0.5)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.setLineDash([5, 5]);
+        ctx.moveTo(arrow.x, arrow.y);
+        ctx.lineTo(mouse.x, mouse.y);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (arrow.trail.length > 1) {
+            ctx.beginPath();
+            ctx.moveTo(arrow.trail[0].x, arrow.trail[0].y);
+            for (let i = 1; i < arrow.trail.length; i++) {
+                ctx.lineTo(arrow.trail[i].x, arrow.trail[i].y);
+            }
+            ctx.strokeStyle = 'rgba(0, 255, 204, 0.4)';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+        }
+
+        ctx.save();
+        ctx.translate(arrow.x, arrow.y);
+        ctx.rotate(arrow.angle);
+
+        ctx.beginPath();
+        ctx.moveTo(15, 0);
+        ctx.lineTo(-10, -8);
+        ctx.lineTo(-5, 0);
+        ctx.lineTo(-10, 8);
+        ctx.closePath();
+
+        ctx.fillStyle = '#00ffcc';
+        ctx.fill();
+        ctx.restore();
+
+        for (let e of enemies) {
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+            ctx.fillStyle = e.color;
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        }
+
+        for (let p of particles) {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1.0;
+    }
+
+    function gameLoop() {
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+
+    function triggerGameOver() {
+        isGameOver = true;
+        finalScoreText.innerText = `최종 점수: ${score}`;
+        gameOverScreen.style.display = 'block';
+    }
+
+    function resetGame() {
+        arrow.x = canvas.width / 2;
+        arrow.y = canvas.height / 2;
+        arrow.angle = 0;
+        arrow.trail = [];
+        enemies = [];
+        particles = [];
+        score = 0;
+        scoreBoard.innerText = `점수: 0`;
+        isGameOver = false;
+        gameOverScreen.style.display = 'none';
+    }
+
+    gameLoop();
+</script>
+</body>
+</html>

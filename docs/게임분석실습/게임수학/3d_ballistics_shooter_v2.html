@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>3D 탄도학 & 반동 시뮬레이션 사격장 v2</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body { overflow: hidden; background: #111; font-family: 'Malgun Gothic', sans-serif; color: #fff; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  
+  #crosshair {
+    position: fixed; top: 50%; left: 50%;
+    width: 22px; height: 22px;
+    transform: translate(-50%, -50%);
+    pointer-events: none; z-index: 10;
+    transition: transform 0.1s ease-out;
+  }
+  .ch-line { position: absolute; background: #00ff66; box-shadow: 0 0 2px #000; transition: all 0.12s ease; }
+  #ch-top { width: 2px; height: 5px; left: 10px; top: 0; }
+  #ch-bottom { width: 2px; height: 5px; left: 10px; bottom: 0; }
+  #ch-left { width: 5px; height: 2px; top: 10px; left: 0; }
+  #ch-right { width: 5px; height: 2px; top: 10px; right: 0; }
+  #ch-dot { width: 2px; height: 2px; left: 10px; top: 10px; background: #ff3333; }
+
+  #hud-bottom-right {
+    position: fixed; bottom: 20px; right: 25px;
+    text-align: right; pointer-events: none; z-index: 10;
+    background: rgba(0, 0, 0, 0.55); padding: 12px 18px;
+    border-radius: 8px; border-right: 4px solid #00ff66;
+  }
+  #weapon-name { font-size: 20px; font-weight: bold; color: #00ff66; }
+  #fire-mode { font-size: 13px; color: #ccc; margin-top: 2px; }
+  #ammo-display { font-size: 30px; font-weight: 900; margin-top: 6px; letter-spacing: 1px; }
+  #ammo-display span { font-size: 16px; color: #aaa; font-weight: normal; }
+
+  #hud-top-left {
+    position: fixed; top: 18px; left: 18px;
+    pointer-events: none; z-index: 10;
+    background: rgba(0, 0, 0, 0.55); padding: 12px 16px;
+    border-radius: 8px; font-size: 12.5px; line-height: 1.65;
+  }
+  #hud-top-left b { color: #ffcc00; }
+
+  /* 표적 우측 상단 3D 추적형 조그만 총합 데미지 표시 */
+  #target-combo-box {
+    position: fixed;
+    pointer-events: none; z-index: 14;
+    transform: translate(0, -100%);
+    background: rgba(15, 20, 28, 0.72);
+    border-left: 2px solid #ffaa00;
+    padding: 2px 6px;
+    border-radius: 3px;
+    opacity: 0;
+    transition: opacity 0.12s ease-out;
+    white-space: nowrap;
+  }
+  #target-combo-label { font-size: 9px; color: #ffcc66; font-weight: bold; letter-spacing: 0.5px; }
+  #target-combo-value { font-size: 13px; font-weight: 800; color: #ffffff; line-height: 1.1; }
+
+  #damage-layer { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 12; overflow: hidden; }
+  .dmg-popup {
+    position: absolute; font-weight: 800;
+    transform: translate(-50%, -50%);
+    text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 1px #000;
+    animation: floatUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    white-space: nowrap;
+  }
+  @keyframes floatUp {
+    0% { opacity: 1; transform: translate(-50%, -50%) scale(0.85); }
+    20% { transform: translate(-50%, -75%) scale(1.05); }
+    100% { opacity: 0; transform: translate(-50%, -140%) scale(0.95); }
+  }
+
+  #start-overlay {
+    position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+    background: rgba(10, 12, 16, 0.88);
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    z-index: 100; cursor: pointer; text-align: center;
+  }
+  #start-overlay h1 { font-size: 36px; color: #00ff66; margin-bottom: 12px; }
+  #start-overlay p { font-size: 15px; color: #ddd; max-width: 640px; line-height: 1.7; }
+  .btn-start {
+    margin-top: 22px; padding: 12px 32px; font-size: 16px; font-weight: bold;
+    background: #00ff66; color: #000; border: none; border-radius: 6px; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div id="start-overlay">
+  <h1>3D 탄도학 & 반동 시뮬레이션 v2</h1>
+  <p>
+    • <b>총 9종의 화기:</b> 연사 3종(1~3번), 점사 3종(4~6번), 단발 3종(7~9번) 고유 반동 시드<br>
+    • <b>우클릭 정조준 (ADS):</b> 배율 줌인 및 반동 억제 효과 적용<br>
+    • <b>컴팩트 로그 데미지 UI:</b> 팔다리 &lt; 몸통 &lt; 머리 순으로 아담한 로그 스케일 표시<br>
+    • <b>표적 우측 상단 총합 데미지:</b> 명중한 표적 우측 상단에 누적 피해량 추적 표시
+  </p>
+  <button class="btn-start">클릭하여 사격장 입장</button>
+</div>
+
+<div id="crosshair">
+  <div id="ch-top" class="ch-line"></div>
+  <div id="ch-bottom" class="ch-line"></div>
+  <div id="ch-left" class="ch-line"></div>
+  <div id="ch-right" class="ch-line"></div>
+  <div id="ch-dot" class="ch-line"></div>
+</div>
+
+<div id="hud-top-left">
+  <div><b>[WASD]</b> 이동 &nbsp;|&nbsp; <b>[좌클릭]</b> 사격 &nbsp;|&nbsp; <b>[우클릭]</b> 정조준(ADS) &nbsp;|&nbsp; <b>[R]</b> 재장전</div>
+  <div><b>[1~3]</b> 연사 (AK-47 / M4A1 / Vector) &nbsp;|&nbsp; <b>[4~6]</b> 점사 (FAMAS / M16A4 / AN-94)</div>
+  <div><b>[7~9]</b> 단발 (SR-25 / SKS / M14 EBR) &nbsp;|&nbsp; <b>[T]</b> 표적 초기화 &nbsp;|&nbsp; <b>[ESC]</b> 커서 해제</div>
+  <div id="ballistics-info" style="margin-top:5px; color:#88ccff;">최근 명중 거리: - m | 낙차: - cm</div>
+</div>
+
+<div id="hud-bottom-right">
+  <div id="weapon-name">AK-47</div>
+  <div id="fire-mode">연사 (AUTO) | 탄속: 165 m/s</div>
+  <div id="ammo-display">30 <span>/ 30</span></div>
+</div>
+
+<!-- 표적 우측 상단 콤보 데미지 박스 -->
+<div id="target-combo-box">
+  <div id="target-combo-label">TOTAL</div>
+  <div id="target-combo-value">0</div>
+</div>
+
+<div id="damage-layer"></div>
+<canvas id="gameCanvas"></canvas>
+
+<script>
+// ==========================================
+// 1. 순수 WebGL 3D 엔진
+// ==========================================
+const canvas = document.getElementById('gameCanvas');
+const gl = canvas.getContext('webgl');
+
+const vsSource = `
+  attribute vec3 aPosition;
+  attribute vec3 aNormal;
+  uniform mat4 uProjection;
+  uniform mat4 uView;
+  uniform mat4 uModel;
+  varying vec3 vNormal;
+  varying vec3 vWorldPos;
+  void main() {
+    vec4 worldPos = uModel * vec4(aPosition, 1.0);
+    vWorldPos = worldPos.xyz;
+    vNormal = mat3(uModel) * aNormal;
+    gl_Position = uProjection * uView * worldPos;
+  }
+`;
+
+const fsSource = `
+  precision mediump float;
+  varying vec3 vNormal;
+  varying vec3 vWorldPos;
+  uniform vec3 uColor;
+  uniform vec3 uLightDir;
+  uniform bool uUnlit;
+  void main() {
+    if (uUnlit) {
+      gl_FragColor = vec4(uColor, 1.0);
+      return;
+    }
+    vec3 norm = normalize(vNormal);
+    float diff = max(dot(norm, normalize(uLightDir)), 0.0);
+    float ambient = 0.40;
+    float dist = length(vWorldPos);
+    float fog = clamp(1.0 - (dist - 45.0) / 150.0, 0.28, 1.0);
+    vec3 litColor = uColor * (ambient + diff * 0.70);
+    vec3 skyColor = vec3(0.12, 0.15, 0.20);
+    gl_FragColor = vec4(mix(skyColor, litColor, fog), 1.0);
+  }
+`;
+
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  return s;
+}
+
+const program = gl.createProgram();
+gl.attachShader(program, compileShader(gl.VERTEX_SHADER, vsSource));
+gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, fsSource));
+gl.linkProgram(program);
+gl.useProgram(program);
+
+const locPos = gl.getAttribLocation(program, 'aPosition');
+const locNorm = gl.getAttribLocation(program, 'aNormal');
+const locProj = gl.getUniformLocation(program, 'uProjection');
+const locView = gl.getUniformLocation(program, 'uView');
+const locModel = gl.getUniformLocation(program, 'uModel');
+const locColor = gl.getUniformLocation(program, 'uColor');
+const locLight = gl.getUniformLocation(program, 'uLightDir');
+const locUnlit = gl.getUniformLocation(program, 'uUnlit');
+
+const cubeVertices = new Float32Array([
+  -0.5,-0.5, 0.5,  0, 0, 1,   0.5,-0.5, 0.5,  0, 0, 1,   0.5, 0.5, 0.5,  0, 0, 1,
+  -0.5,-0.5, 0.5,  0, 0, 1,   0.5, 0.5, 0.5,  0, 0, 1,  -0.5, 0.5, 0.5,  0, 0, 1,
+   0.5,-0.5,-0.5,  0, 0,-1,  -0.5,-0.5,-0.5,  0, 0,-1,  -0.5, 0.5,-0.5,  0, 0,-1,
+   0.5,-0.5,-0.5,  0, 0,-1,  -0.5, 0.5,-0.5,  0, 0,-1,   0.5, 0.5,-0.5,  0, 0,-1,
+  -0.5, 0.5, 0.5,  0, 1, 0,   0.5, 0.5, 0.5,  0, 1, 0,   0.5, 0.5,-0.5,  0, 1, 0,
+  -0.5, 0.5, 0.5,  0, 1, 0,   0.5, 0.5,-0.5,  0, 1, 0,  -0.5, 0.5,-0.5,  0, 1, 0,
+  -0.5,-0.5,-0.5,  0,-1, 0,   0.5,-0.5,-0.5,  0,-1, 0,   0.5,-0.5, 0.5,  0,-1, 0,
+  -0.5,-0.5,-0.5,  0,-1, 0,   0.5,-0.5, 0.5,  0,-1, 0,  -0.5,-0.5, 0.5,  0,-1, 0,
+   0.5,-0.5, 0.5,  1, 0, 0,   0.5,-0.5,-0.5,  1, 0, 0,   0.5, 0.5,-0.5,  1, 0, 0,
+   0.5,-0.5, 0.5,  1, 0, 0,   0.5, 0.5,-0.5,  1, 0, 0,   0.5, 0.5, 0.5,  1, 0, 0,
+  -0.5,-0.5,-0.5, -1, 0, 0,  -0.5,-0.5, 0.5, -1, 0, 0,  -0.5, 0.5, 0.5, -1, 0, 0,
+  -0.5,-0.5,-0.5, -1, 0, 0,  -0.5, 0.5, 0.5, -1, 0, 0,  -0.5, 0.5,-0.5, -1, 0, 0,
+]);
+
+const cubeBuffer = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuffer);
+gl.bufferData(gl.ARRAY_BUFFER, cubeVertices, gl.STATIC_DRAW);
+
+gl.enableVertexAttribArray(locPos);
+gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 24, 0);
+gl.enableVertexAttribArray(locNorm);
+gl.vertexAttribPointer(locNorm, 3, gl.FLOAT, false, 24, 12);
+
+const Mat4 = {
+  perspective(fov, aspect, near, far) {
+    const f = 1.0 / Math.tan(fov / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, (2 * far * near) * nf, 0
+    ]);
+  },
+  view(eye, yaw, pitch) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const rx = cy, ry = 0, rz = -sy;
+    const ux = sy * sp, uy = cp, uz = cy * sp;
+    const fx = sy * cp, fy = -sp, fz = cy * cp;
+    return new Float32Array([
+      rx, ux, fx, 0,
+      ry, uy, fy, 0,
+      rz, uz, fz, 0,
+      -(rx*eye.x + ry*eye.y + rz*eye.z),
+      -(ux*eye.x + uy*eye.y + uz*eye.z),
+      -(fx*eye.x + fy*eye.y + fz*eye.z),
+      1
+    ]);
+  },
+  trs(tx, ty, tz, sx, sy, sz) {
+    return new Float32Array([
+      sx, 0,  0,  0,
+      0,  sy, 0,  0,
+      0,  0,  sz, 0,
+      tx, ty, tz, 1
+    ]);
+  }
+};
+
+function drawBox(x, y, z, w, h, d, color, unlit = false) {
+  gl.uniformMatrix4fv(locModel, false, Mat4.trs(x, y, z, w, h, d));
+  gl.uniform3fv(locColor, color);
+  gl.uniform1i(locUnlit, unlit ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 36);
+}
+
+// ==========================================
+// 2. 게임 수학: 결정론적 시드 RNG & 9종 총기 반동 패턴
+// (제어하기 쉽도록 반동 수치를 대폭 완화)
+// ==========================================
+function createSeededRandom(seed) {
+  let s = seed >>> 0;
+  return function() {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function generateSprayPattern(seed, count, vScale, hScale, patternType) {
+  const rng = createSeededRandom(seed);
+  const pattern = [];
+  let curPitch = 0;
+  let curYaw = 0;
+
+  for (let i = 0; i < count; i++) {
+    if (i === 0) {
+      pattern.push({ pitch: 0, yaw: 0 });
+      continue;
+    }
+    const t = i / count;
+    let dPitch = vScale * (1.1 - 0.55 * t) * (0.9 + rng() * 0.2);
+    let dYaw = 0;
+
+    switch (patternType) {
+      // [연사 3종]
+      case 'AUTO_CLASSIC': // AK-47: 부드러운 수직 상승 후 완만한 S자 웨이브
+        dYaw = i < 6 ? (rng() - 0.5) * hScale * 0.3 : Math.sin(i * 0.45) * hScale;
+        break;
+      case 'AUTO_T_SHAPE': // M4A1: 낮은 수직 반동, 상단에서 좌우 T자형 왕복
+        dPitch = vScale * (i < 10 ? 1.0 : 0.25);
+        dYaw = i < 8 ? (rng() - 0.5) * hScale * 0.25 : Math.cos(i * 0.5) * hScale * 1.15;
+        break;
+      case 'AUTO_DIAGONAL': // Kriss Vector: 초고속 연사, 우상단 대각선으로 매끄럽게 쏠림
+        dPitch = vScale * 0.85;
+        dYaw = -hScale * (0.45 + rng() * 0.25);
+        break;
+
+      // [점사 3종]
+      case 'BURST_CLIMB': // FAMAS G2: 3발씩 계단식으로 수직 상승
+        dPitch = vScale * (i % 3 === 0 ? 0.5 : 1.15);
+        dYaw = (rng() - 0.48) * hScale * 0.4;
+        break;
+      case 'BURST_SWAY': // M16A4: 점사 묶음마다 좌/우로 번갈아 살짝 기울어짐
+        const burstIdx = Math.floor(i / 3);
+        dPitch = vScale * 0.95;
+        dYaw = (burstIdx % 2 === 0 ? 1 : -1) * hScale * 0.55 + (rng() - 0.5) * hScale * 0.2;
+        break;
+      case 'BURST_HYPER': // AN-94: 2점사 초탄 집탄율이 매우 높고 2발째 살짝 우상단 이동
+        dPitch = vScale * (i % 2 === 1 ? 0.45 : 1.1);
+        dYaw = (i % 2 === 1 ? -hScale * 0.35 : (rng() - 0.5) * hScale * 0.2);
+        break;
+
+      // [단발 3종]
+      case 'SEMI_VERTICAL': // SR-25 DMR: 깔끔한 수직 반동 위주
+        dYaw = (rng() - 0.5) * hScale * 0.35;
+        break;
+      case 'SEMI_ZIGZAG': // SKS: 빠른 단발 속사 시 좌우 교차 미세 반동
+        dYaw = (i % 2 === 0 ? 1 : -1) * hScale * 0.75;
+        break;
+      case 'SEMI_ARC': // M14 EBR: 완만한 우상단 포물선 반동
+        dYaw = -hScale * (0.3 + t * 0.5) + (rng() - 0.5) * hScale * 0.2;
+        break;
+    }
+
+    curPitch += dPitch;
+    curYaw += dYaw;
+    pattern.push({ pitch: curPitch, yaw: curYaw });
+  }
+  return pattern;
+}
+
+const WEAPONS = [
+  // --- 1~3: 연사 (AUTO) ---
+  {
+    id: 0, name: 'AK-47', mode: 'AUTO', modeLabel: '연사 (AUTO) · S자 패턴',
+    rpm: 600, magSize: 30, muzzleVelocity: 165, baseDamage: 35, adsZoom: 1.35,
+    pattern: generateSprayPattern(10101, 30, 0.0052, 0.0045, 'AUTO_CLASSIC')
+  },
+  {
+    id: 1, name: 'M4A1', mode: 'AUTO', modeLabel: '연사 (AUTO) · T자 패턴',
+    rpm: 720, magSize: 30, muzzleVelocity: 185, baseDamage: 29, adsZoom: 1.4,
+    pattern: generateSprayPattern(20202, 30, 0.0042, 0.0042, 'AUTO_T_SHAPE')
+  },
+  {
+    id: 2, name: 'KRISS VECTOR', mode: 'AUTO', modeLabel: '연사 (AUTO) · 우상단 사선 패턴',
+    rpm: 1050, magSize: 33, muzzleVelocity: 135, baseDamage: 22, adsZoom: 1.25,
+    pattern: generateSprayPattern(30303, 33, 0.0032, 0.0028, 'AUTO_DIAGONAL')
+  },
+
+  // --- 4~6: 점사 (BURST) ---
+  {
+    id: 3, name: 'FAMAS G2', mode: 'BURST', modeLabel: '3점사 (BURST) · 계단 수직 패턴',
+    rpm: 900, burstCount: 3, burstCooldown: 0.28, magSize: 30, muzzleVelocity: 190, baseDamage: 28, adsZoom: 1.5,
+    pattern: generateSprayPattern(40404, 30, 0.0045, 0.0030, 'BURST_CLIMB')
+  },
+  {
+    id: 4, name: 'M16A4', mode: 'BURST', modeLabel: '3점사 (BURST) · 좌우 교차 패턴',
+    rpm: 800, burstCount: 3, burstCooldown: 0.30, magSize: 30, muzzleVelocity: 210, baseDamage: 32, adsZoom: 1.6,
+    pattern: generateSprayPattern(50505, 30, 0.0048, 0.0038, 'BURST_SWAY')
+  },
+  {
+    id: 5, name: 'AN-94', mode: 'BURST', modeLabel: '고속 2점사 (BURST) · 초정밀 패턴',
+    rpm: 1200, burstCount: 2, burstCooldown: 0.22, magSize: 30, muzzleVelocity: 205, baseDamage: 34, adsZoom: 1.55,
+    pattern: generateSprayPattern(60606, 30, 0.0040, 0.0025, 'BURST_HYPER')
+  },
+
+  // --- 7~9: 단발 (SEMI) ---
+  {
+    id: 6, name: 'SR-25 DMR', mode: 'SEMI', modeLabel: '단발 (SEMI) · 수직 반동 패턴',
+    rpm: 300, magSize: 15, muzzleVelocity: 255, baseDamage: 65, adsZoom: 2.2,
+    pattern: generateSprayPattern(70707, 15, 0.0095, 0.0025, 'SEMI_VERTICAL')
+  },
+  {
+    id: 7, name: 'SKS', mode: 'SEMI', modeLabel: '단발 (SEMI) · 좌우 지그재그 패턴',
+    rpm: 420, magSize: 20, muzzleVelocity: 230, baseDamage: 52, adsZoom: 1.85,
+    pattern: generateSprayPattern(80808, 20, 0.0075, 0.0036, 'SEMI_ZIGZAG')
+  },
+  {
+    id: 8, name: 'M14 EBR', mode: 'SEMI', modeLabel: '단발 (SEMI) · 우상단 곡선 패턴',
+    rpm: 340, magSize: 15, muzzleVelocity: 265, baseDamage: 60, adsZoom: 2.4,
+    pattern: generateSprayPattern(90909, 15, 0.0088, 0.0032, 'SEMI_ARC')
+  }
+];
+
+// ==========================================
+// 3. 플레이어, ADS(정조준) 및 표적별 누적 데미지 상태
+// ==========================================
+const GRAVITY = 9.81 * 2.1;
+
+const player = {
+  x: 0, y: 1.75, z: 5,
+  yaw: 0, pitch: 0,
+  speed: 7.5
+};
+
+let currentWeaponIdx = 0;
+let weaponStates = WEAPONS.map(w => ({ ammo: w.magSize, reloading: false, reloadTimer: 0 }));
+
+let shotIndex = 0;
+let lastShotTime = 0;
+let burstRemaining = 0;
+let nextBurstTime = 0;
+let isMouseDown = false;
+let isADS = false;
+let currentFov = 65;
+
+let recoilPitch = 0;
+let recoilYaw = 0;
+let targetRecoilPitch = 0;
+let targetRecoilYaw = 0;
+
+// 표적 우측 상단 누적 데미지 추적 변수
+let activeComboTarget = null;
+let comboDamage = 0;
+let comboTimer = 0;
+const COMBO_TIMEOUT = 2.5;
+
+// ==========================================
+// 4. 부위별 히트박스를 가진 3D 마네킹 표적
+// ==========================================
+let targets = [];
+let bullets = [];
+let hitMarkers3D = [];
+
+function createTarget(x, z, moving = false) {
+  return {
+    baseX: x, x: x, y: 0, z: z,
+    moving: moving,
+    phase: Math.random() * Math.PI * 2,
+    flashTimer: 0,
+    parts: [
+      { type: 'HEAD', mult: 2.5,  ox: 0,     oy: 1.75, oz: 0, w: 0.34, h: 0.34, d: 0.34, color: [0.95, 0.75, 0.65] },
+      { type: 'BODY', mult: 1.0,  ox: 0,     oy: 1.22, oz: 0, w: 0.56, h: 0.68, d: 0.30, color: [0.22, 0.48, 0.78] },
+      { type: 'LIMB', mult: 0.65, ox: -0.40, oy: 1.22, oz: 0, w: 0.20, h: 0.65, d: 0.20, color: [0.85, 0.68, 0.58] },
+      { type: 'LIMB', mult: 0.65, ox:  0.40, oy: 1.22, oz: 0, w: 0.20, h: 0.65, d: 0.20, color: [0.85, 0.68, 0.58] },
+      { type: 'LIMB', mult: 0.65, ox: -0.16, oy: 0.44, oz: 0, w: 0.22, h: 0.86, d: 0.22, color: [0.25, 0.28, 0.34] },
+      { type: 'LIMB', mult: 0.65, ox:  0.16, oy: 0.44, oz: 0, w: 0.22, h: 0.86, d: 0.22, color: [0.25, 0.28, 0.34] }
+    ]
+  };
+}
+
+function initTargets() {
+  targets = [
+    createTarget(-4.5, -15, false),
+    createTarget( 0.0, -35, false),
+    createTarget( 5.0, -55, true),
+    createTarget(-3.5, -85, false),
+    createTarget( 4.0, -115, true)
+  ];
+  activeComboTarget = null;
+  comboDamage = 0;
+  targetComboBox.style.opacity = '0';
+}
+
+// ==========================================
+// 5. 컴팩트 로그 데미지 UI & 표적 우측 상단 총합 표시
+// ==========================================
+const damageLayer = document.getElementById('damage-layer');
+const targetComboBox = document.getElementById('target-combo-box');
+const targetComboValueEl = document.getElementById('target-combo-value');
+const ballisticsInfoEl = document.getElementById('ballistics-info');
+
+function projectToScreen(wx, wy, wz, viewMat, projMat) {
+  const vx = viewMat[0]*wx + viewMat[4]*wy + viewMat[8]*wz + viewMat[12];
+  const vy = viewMat[1]*wx + viewMat[5]*wy + viewMat[9]*wz + viewMat[13];
+  const vz = viewMat[2]*wx + viewMat[6]*wy + viewMat[10]*wz + viewMat[14];
+  const vw = viewMat[3]*wx + viewMat[7]*wy + viewMat[11]*wz + viewMat[15];
+
+  const cx = projMat[0]*vx + projMat[4]*vy + projMat[8]*vz + projMat[12]*vw;
+  const cy = projMat[1]*vx + projMat[5]*vy + projMat[9]*vz + projMat[13]*vw;
+  const cw = projMat[3]*vx + projMat[7]*vy + projMat[11]*vz + projMat[15]*vw;
+
+  if (cw <= 0.01) return null;
+  return {
+    x: (cx / cw * 0.5 + 0.5) * window.innerWidth,
+    y: (-cy / cw * 0.5 + 0.5) * window.innerHeight
+  };
+}
+
+function showDamageEffects(target, hitPos, partType, damage, distance, dropMeters) {
+  // 1) 숫자임을 알아볼 수 있을 정도의 아담한 로그 스케일 크기
+  // 팔다리(1) < 몸통(2.6) < 머리(6.5) -> Math.log() 적용하여 11px ~ 19px 사이의 깔끔한 크기
+  const rankWeight = partType === 'LIMB' ? 1.0 : (partType === 'BODY' ? 2.6 : 6.5);
+  const compactFontSize = Math.round(11 + Math.log(rankWeight) * 4.2); // 팔다리: 11px, 몸통: 15px, 머리: 19px
+
+  const colorMap = {
+    'LIMB': '#b0bcc8',
+    'BODY': '#ffffff',
+    'HEAD': '#ff3b3b'
+  };
+
+  const screenPos = projectToScreen(hitPos.x, hitPos.y, hitPos.z, currentViewMat, currentProjMat);
+  if (screenPos) {
+    const el = document.createElement('div');
+    el.className = 'dmg-popup';
+    el.style.left = (screenPos.x + (Math.random() - 0.5) * 16) + 'px';
+    el.style.top = (screenPos.y - 6) + 'px';
+    el.style.fontSize = compactFontSize + 'px';
+    el.style.color = colorMap[partType];
+    el.textContent = Math.round(damage);
+    damageLayer.appendChild(el);
+    setTimeout(() => el.remove(), 750);
+  }
+
+  // 2) 피격된 표적 우측 상단에 조그맣게 총합 데미지 누적
+  if (activeComboTarget !== target) {
+    activeComboTarget = target;
+    comboDamage = 0;
+  }
+  comboDamage += Math.round(damage);
+  comboTimer = COMBO_TIMEOUT;
+
+  // 누적량에 따라 아주 미세하게만 커짐 (13px ~ 최대 18px)
+  const smallComboSize = Math.min(18, 13 + Math.log10(Math.max(1, comboDamage)) * 1.8);
+  targetComboValueEl.textContent = comboDamage;
+  targetComboValueEl.style.fontSize = smallComboSize.toFixed(1) + 'px';
+  targetComboValueEl.style.color = comboDamage >= 150 ? '#ff5555' : '#ffffff';
+  targetComboBox.style.opacity = '1';
+
+  ballisticsInfoEl.textContent = `최근 명중 거리: ${distance.toFixed(1)} m | 중력 낙차: ${(dropMeters * 100).toFixed(1)} cm`;
+}
+
+function updateTargetComboPosition() {
+  if (!activeComboTarget || comboTimer <= 0) {
+    targetComboBox.style.opacity = '0';
+    return;
+  }
+  // 표적의 우측 상단(머리 오른쪽 위 좌표: x + 0.45, y + 1.98)을 2D 화면에 투영
+  const pos = projectToScreen(
+    activeComboTarget.x + 0.48,
+    activeComboTarget.y + 1.98,
+    activeComboTarget.z,
+    currentViewMat,
+    currentProjMat
+  );
+  if (pos) {
+    targetComboBox.style.left = pos.x + 'px';
+    targetComboBox.style.top = pos.y + 'px';
+    targetComboBox.style.opacity = '1';
+  } else {
+    targetComboBox.style.opacity = '0';
+  }
+}
+
+// ==========================================
+// 6. 사격 및 탄도 물리 시뮬레이션
+// ==========================================
+function fireSingleBullet() {
+  const w = WEAPONS[currentWeaponIdx];
+  const state = weaponStates[currentWeaponIdx];
+  if (state.reloading || state.ammo <= 0) return;
+
+  state.ammo--;
+  updateHUD();
+
+  const patIdx = Math.min(shotIndex, w.pattern.length - 1);
+  const pat = w.pattern[patIdx];
+  shotIndex++;
+
+  // 우클릭 정조준(ADS) 시 반동 35% 추가 경감
+  const adsRecoilFactor = isADS ? 0.65 : 1.0;
+  targetRecoilPitch = pat.pitch * adsRecoilFactor;
+  targetRecoilYaw = pat.yaw * adsRecoilFactor;
+
+  const fireYaw = player.yaw + targetRecoilYaw;
+  const firePitch = player.pitch + targetRecoilPitch;
+
+  const dirX = -Math.sin(fireYaw) * Math.cos(firePitch);
+  const dirY = Math.sin(firePitch);
+  const dirZ = -Math.cos(fireYaw) * Math.cos(firePitch);
+
+  const startPos = { x: player.x, y: player.y - 0.06, z: player.z };
+
+  bullets.push({
+    x: startPos.x, y: startPos.y, z: startPos.z,
+    prevX: startPos.x, prevY: startPos.y, prevZ: startPos.z,
+    vx: dirX * w.muzzleVelocity,
+    vy: dirY * w.muzzleVelocity,
+    vz: dirZ * w.muzzleVelocity,
+    baseDamage: w.baseDamage,
+    timeAlive: 0,
+    active: true
+  });
+
+  if (state.ammo === 0) {
+    startReload();
+  }
+}
+
+function startReload() {
+  const w = WEAPONS[currentWeaponIdx];
+  const state = weaponStates[currentWeaponIdx];
+  if (state.reloading || state.ammo === w.magSize) return;
+  state.reloading = true;
+  state.reloadTimer = 1.35;
+  shotIndex = 0;
+  updateHUD();
+}
+
+function segmentAABB(p0, p1, boxMin, boxMax) {
+  let tmin = 0.0;
+  let tmax = 1.0;
+  const d = [p1.x - p0.x, p1.y - p0.y, p1.z - p0.z];
+  const p = [p0.x, p0.y, p0.z];
+  const bMin = [boxMin.x, boxMin.y, boxMin.z];
+  const bMax = [boxMax.x, boxMax.y, boxMax.z];
+
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(d[i]) < 1e-6) {
+      if (p[i] < bMin[i] || p[i] > bMax[i]) return null;
+    } else {
+      const ood = 1.0 / d[i];
+      let t1 = (bMin[i] - p[i]) * ood;
+      let t2 = (bMax[i] - p[i]) * ood;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      tmin = Math.max(tmin, t1);
+      tmax = Math.min(tmax, t2);
+      if (tmin > tmax) return null;
+    }
+  }
+  return {
+    t: tmin,
+    point: {
+      x: p0.x + d[0] * tmin,
+      y: p0.y + d[1] * tmin,
+      z: p0.z + d[2] * tmin
+    }
+  };
+}
+
+function updatePhysics(dt) {
+  const now = performance.now() / 1000;
+  const w = WEAPONS[currentWeaponIdx];
+  const state = weaponStates[currentWeaponIdx];
+
+  // 우클릭 정조준(ADS) FOV 보간 및 조준선 축소
+  const targetFov = isADS ? (65 / w.adsZoom) : 65;
+  currentFov += (targetFov - currentFov) * Math.min(1, dt * 16);
+
+  if (state.reloading) {
+    state.reloadTimer -= dt;
+    if (state.reloadTimer <= 0) {
+      state.reloading = false;
+      state.ammo = w.magSize;
+      updateHUD();
+    }
+  }
+
+  const fireInterval = 60 / w.rpm;
+  if (!state.reloading && state.ammo > 0) {
+    if (w.mode === 'AUTO' && isMouseDown) {
+      if (now - lastShotTime >= fireInterval) {
+        fireSingleBullet();
+        lastShotTime = now;
+      }
+    } else if (w.mode === 'BURST' && burstRemaining > 0) {
+      if (now >= nextBurstTime) {
+        fireSingleBullet();
+        burstRemaining--;
+        nextBurstTime = now + fireInterval;
+        lastShotTime = now;
+      }
+    }
+  }
+
+  // 사격 중지 시 반동 빠르게 회복
+  const isFiring = (w.mode === 'AUTO' && isMouseDown) || burstRemaining > 0;
+  if (!isFiring && now - lastShotTime > 0.12) {
+    shotIndex = Math.max(0, shotIndex - dt * 35);
+    targetRecoilPitch *= Math.pow(0.01, dt);
+    targetRecoilYaw *= Math.pow(0.01, dt);
+  }
+  recoilPitch += (targetRecoilPitch - recoilPitch) * Math.min(1, dt * 28);
+  recoilYaw += (targetRecoilYaw - recoilYaw) * Math.min(1, dt * 28);
+
+  // 이동 (정조준 시 이동 속도 소폭 감소)
+  const moveSpeed = isADS ? player.speed * 0.65 : player.speed;
+  const forwardX = -Math.sin(player.yaw);
+  const forwardZ = -Math.cos(player.yaw);
+  const rightX = Math.cos(player.yaw);
+  const rightZ = -Math.sin(player.yaw);
+
+  let moveX = 0, moveZ = 0;
+  if (keys['KeyW']) { moveX += forwardX; moveZ += forwardZ; }
+  if (keys['KeyS']) { moveX -= forwardX; moveZ -= forwardZ; }
+  if (keys['KeyD']) { moveX += rightX; moveZ += rightZ; }
+  if (keys['KeyA']) { moveX -= rightX; moveZ -= rightZ; }
+
+  const moveLen = Math.hypot(moveX, moveZ);
+  if (moveLen > 0) {
+    player.x += (moveX / moveLen) * moveSpeed * dt;
+    player.z += (moveZ / moveLen) * moveSpeed * dt;
+    player.x = Math.max(-18, Math.min(18, player.x));
+    player.z = Math.max(-10, Math.min(16, player.z));
+  }
+
+  for (const t of targets) {
+    if (t.moving) {
+      t.phase += dt * 1.4;
+      t.x = t.baseX + Math.sin(t.phase) * 3.8;
+    }
+    if (t.flashTimer > 0) t.flashTimer -= dt;
+  }
+
+  // 탄도 물리 적분
+  for (const b of bullets) {
+    if (!b.active) continue;
+    b.prevX = b.x;
+    b.prevY = b.y;
+    b.prevZ = b.z;
+
+    b.timeAlive += dt;
+    b.vy -= GRAVITY * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.z += b.vz * dt;
+
+    if (b.y <= 0) {
+      b.active = false;
+      continue;
+    }
+
+    let closestHit = null;
+    for (const t of targets) {
+      for (const part of t.parts) {
+        const cx = t.x + part.ox;
+        const cy = t.y + part.oy;
+        const cz = t.z + part.oz;
+        const hit = segmentAABB(
+          { x: b.prevX, y: b.prevY, z: b.prevZ },
+          { x: b.x, y: b.y, z: b.z },
+          { x: cx - part.w/2, y: cy - part.h/2, z: cz - part.d/2 },
+          { x: cx + part.w/2, y: cy + part.h/2, z: cz + part.d/2 }
+        );
+        if (hit && (!closestHit || hit.t < closestHit.t)) {
+          closestHit = { t: hit.t, point: hit.point, target: t, part: part };
+        }
+      }
+    }
+
+    if (closestHit) {
+      b.active = false;
+      closestHit.target.flashTimer = 0.1;
+      hitMarkers3D.push({ x: closestHit.point.x, y: closestHit.point.y, z: closestHit.point.z, timer: 2.2, part: closestHit.part.type });
+
+      const dist = Math.hypot(closestHit.point.x - player.x, closestHit.point.z - player.z);
+      const exactTime = b.timeAlive - (1 - closestHit.t) * dt;
+      const dropMeters = 0.5 * GRAVITY * exactTime * exactTime;
+
+      const finalDmg = b.baseDamage * closestHit.part.mult;
+      showDamageEffects(closestHit.target, closestHit.point, closestHit.part.type, finalDmg, dist, dropMeters);
+    }
+
+    if (b.timeAlive > 2.5) b.active = false;
+  }
+  bullets = bullets.filter(b => b.active);
+
+  for (const m of hitMarkers3D) m.timer -= dt;
+  hitMarkers3D = hitMarkers3D.filter(m => m.timer > 0);
+
+  if (comboTimer > 0) {
+    comboTimer -= dt;
+    if (comboTimer <= 0) {
+      comboDamage = 0;
+      activeComboTarget = null;
+    }
+  }
+}
+
+// ==========================================
+// 7. 3D 렌더링 루프
+// ==========================================
+let currentViewMat = new Float32Array(16);
+let currentProjMat = new Float32Array(16);
+
+function render() {
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0.12, 0.15, 0.20, 1.0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+
+  const aspect = canvas.width / canvas.height;
+  currentProjMat = Mat4.perspective(currentFov * Math.PI / 180, aspect, 0.1, 300.0);
+  currentViewMat = Mat4.view(player, player.yaw + recoilYaw * 0.55, player.pitch + recoilPitch * 0.55);
+
+  gl.uniformMatrix4fv(locProj, false, currentProjMat);
+  gl.uniformMatrix4fv(locView, false, currentViewMat);
+  gl.uniform3fv(locLight, [0.4, 0.85, 0.5]);
+
+  drawBox(0, -0.5, -60, 44, 1.0, 160, [0.22, 0.24, 0.27]);
+  for (let z = 0; z >= -130; z -= 10) {
+    const isMajor = (z % 20 === 0);
+    drawBox(0, 0.01, z, 40, 0.02, isMajor ? 0.25 : 0.08, isMajor ? [0.85, 0.65, 0.15] : [0.35, 0.38, 0.42]);
+  }
+  drawBox(-21, 2.5, -60, 1.0, 5.0, 160, [0.32, 0.34, 0.38]);
+  drawBox( 21, 2.5, -60, 1.0, 5.0, 160, [0.32, 0.34, 0.38]);
+
+  for (const t of targets) {
+    drawBox(t.x, 0.03, t.z, 1.1, 0.06, 0.7, [0.15, 0.15, 0.18]);
+    for (const part of t.parts) {
+      const col = t.flashTimer > 0 ? [1.0, 0.9, 0.7] : part.color;
+      drawBox(t.x + part.ox, t.y + part.oy, t.z + part.oz, part.w, part.h, part.d, col);
+    }
+  }
+
+  for (const b of bullets) {
+    drawBox(b.x, b.y, b.z, 0.06, 0.06, 0.42, [1.0, 0.88, 0.25], true);
+  }
+
+  for (const m of hitMarkers3D) {
+    const col = m.part === 'HEAD' ? [1.0, 0.15, 0.15] : [1.0, 0.85, 0.1];
+    drawBox(m.x, m.y, m.z, 0.06, 0.06, 0.06, col, true);
+  }
+
+  // 렌더링 행렬이 갱신된 직후 표적 우측 상단 총합 데미지 위치 동기화
+  updateTargetComboPosition();
+}
+
+// ==========================================
+// 8. 입력 및 HUD 제어
+// ==========================================
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code >= 'Digit1' && e.code <= 'Digit9') {
+    const idx = parseInt(e.code.replace('Digit', ''), 10) - 1;
+    if (idx < WEAPONS.length) switchWeapon(idx);
+  }
+  if (e.code === 'KeyR') startReload();
+  if (e.code === 'KeyT') initTargets();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+function switchWeapon(idx) {
+  if (currentWeaponIdx === idx) return;
+  currentWeaponIdx = idx;
+  shotIndex = 0;
+  burstRemaining = 0;
+  targetRecoilPitch = 0;
+  targetRecoilYaw = 0;
+  updateHUD();
+}
+
+function updateHUD() {
+  const w = WEAPONS[currentWeaponIdx];
+  const state = weaponStates[currentWeaponIdx];
+  document.getElementById('weapon-name').textContent = `[${w.id + 1}] ${w.name}`;
+  document.getElementById('fire-mode').textContent = `${w.modeLabel} | 탄속: ${w.muzzleVelocity} m/s | 배율: ${w.adsZoom}x`;
+  const ammoEl = document.getElementById('ammo-display');
+  if (state.reloading) {
+    ammoEl.innerHTML = `<span style="color:#ffaa00; font-size:20px;">재장전 중...</span>`;
+  } else {
+    ammoEl.innerHTML = `${state.ammo} <span>/ ${w.magSize}</span>`;
+  }
+}
+
+const crosshairEl = document.getElementById('crosshair');
+function setADS(active) {
+  isADS = active;
+  crosshairEl.style.transform = active ? 'translate(-50%, -50%) scale(0.65)' : 'translate(-50%, -50%) scale(1.0)';
+}
+
+const overlay = document.getElementById('start-overlay');
+overlay.addEventListener('click', () => {
+  canvas.requestPointerLock();
+});
+
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement === canvas) {
+    overlay.style.display = 'none';
+  } else {
+    overlay.style.display = 'flex';
+    isMouseDown = false;
+    setADS(false);
+  }
+});
+
+// 우클릭 컨텍스트 메뉴 방지
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+document.addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== canvas) return;
+  const w = WEAPONS[currentWeaponIdx];
+  // 정조준 시 배율에 비례해 마우스 감도 자동 보정
+  const zoomSensFactor = isADS ? (1 / Math.sqrt(w.adsZoom)) : 1.0;
+  const sensitivity = 0.0021 * zoomSensFactor;
+  player.yaw -= e.movementX * sensitivity;
+  player.pitch -= e.movementY * sensitivity;
+  player.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, player.pitch));
+});
+
+document.addEventListener('mousedown', e => {
+  if (document.pointerLockElement !== canvas) return;
+
+  // 우클릭: 정조준 (ADS)
+  if (e.button === 2) {
+    setADS(true);
+    return;
+  }
+
+  // 좌클릭: 사격
+  if (e.button === 0) {
+    isMouseDown = true;
+    const now = performance.now() / 1000;
+    const w = WEAPONS[currentWeaponIdx];
+    const state = weaponStates[currentWeaponIdx];
+    const fireInterval = 60 / w.rpm;
+
+    if (state.reloading || state.ammo <= 0) return;
+
+    if (w.mode === 'SEMI') {
+      if (now - lastShotTime >= fireInterval) {
+        fireSingleBullet();
+        lastShotTime = now;
+      }
+    } else if (w.mode === 'BURST') {
+      if (burstRemaining === 0 && now - lastShotTime >= w.burstCooldown) {
+        burstRemaining = Math.min(w.burstCount, state.ammo);
+        nextBurstTime = now;
+      }
+    }
+  }
+});
+
+document.addEventListener('mouseup', e => {
+  if (e.button === 0) isMouseDown = false;
+  if (e.button === 2) setADS(false);
+});
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+initTargets();
+updateHUD();
+
+let lastFrameTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+  lastFrameTime = now;
+  updatePhysics(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

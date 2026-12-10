@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>3D Spline Roller Coaster Simulator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: #050814;
+    color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    user-select: none;
+  }
+  #hud {
+    position: absolute;
+    top: 18px;
+    left: 18px;
+    background: rgba(10, 15, 30, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 12px;
+    padding: 16px 20px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+    min-width: 230px;
+  }
+  #hud h1 {
+    font-size: 15px;
+    color: #38bdf8;
+    margin-bottom: 10px;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+  }
+  .stat {
+    font-size: 13px;
+    margin-bottom: 6px;
+    color: #cbd5e1;
+    display: flex;
+    justify-content: space-between;
+  }
+  .stat span {
+    color: #ffffff;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  #controls {
+    position: absolute;
+    top: 18px;
+    right: 18px;
+    background: rgba(10, 15, 30, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  }
+  button {
+    background: #0284c7;
+    color: #fff;
+    border: none;
+    padding: 9px 14px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  button:hover { background: #0369a1; }
+  button.active-cam {
+    background: #e11d48;
+    box-shadow: 0 0 12px rgba(225, 29, 72, 0.5);
+  }
+  button.secondary { background: #334155; }
+  button.secondary:hover { background: #475569; }
+  #help {
+    position: absolute;
+    bottom: 18px;
+    left: 18px;
+    background: rgba(10, 15, 30, 0.75);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 12px;
+    color: #94a3b8;
+    backdrop-filter: blur(6px);
+  }
+  #speedLines {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.1s;
+    background: radial-gradient(circle at center, transparent 52%, rgba(56, 189, 248, 0.18) 85%, rgba(255, 255, 255, 0.35) 100%);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+</head>
+<body>
+
+<div id="speedLines"></div>
+
+<div id="hud">
+  <h1>3D Spline Coaster</h1>
+  <div class="stat">시점 모드: <span id="camModeText" style="color:#f43f5e;">1인칭 (탑승 시점)</span></div>
+  <div class="stat">현재 속도: <span id="speedText">0 km/h</span></div>
+  <div class="stat">현재 고도: <span id="heightText">0.0 m</span></div>
+  <div class="stat">수직 G-Force: <span id="gforceText">1.0 G</span></div>
+  <div class="stat">진행률: <span id="progressText">0%</span></div>
+</div>
+
+<div id="controls">
+  <button id="btnToggleCam" class="active-cam">시점 전환: 1인칭 / 3인칭 (C)</button>
+  <button id="btnNewTrack">새 랜덤 롤러코스터 코스 생성</button>
+  <button id="btnBoost" class="secondary">부스터 가속 (Space)</button>
+</div>
+
+<div id="help">
+  <b>C</b>: 1인칭 / 3인칭 시점 전환 &nbsp;|&nbsp; <b>Space</b>: 부스터 가속 &nbsp;|&nbsp; <b>3인칭 마우스 드래그</b>: 카메라 회전 &nbsp;|&nbsp; <b>마우스 휠</b>: 줌 인/아웃
+</div>
+
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const speedLinesEl = document.getElementById('speedLines');
+
+let width = canvas.width = window.innerWidth;
+let height = canvas.height = window.innerHeight;
+
+window.addEventListener('resize', () => {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+});
+
+// 3D 벡터 연산 라이브러리 (외적 및 회전 변환 포함)
+const Vec3 = {
+  add: (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }),
+  sub: (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }),
+  scale: (v, s) => ({ x: v.x * s, y: v.y * s, z: v.z * s }),
+  dot: (a, b) => a.x * b.x + a.y * b.y + a.z * b.z,
+  // 3D 벡터 외적 (Cross Product): 트랙 접선(T), 우측(R), 상향(U) 로컬 좌표계 구성에 핵심 사용
+  cross: (a, b) => ({
+    x: a.y * b.z - a.z * b.y,
+    y: a.z * b.x - a.x * b.z,
+    z: a.x * b.y - a.y * b.x
+  }),
+  len: (v) => Math.hypot(v.x, v.y, v.z),
+  norm: (v) => {
+    const l = Math.hypot(v.x, v.y, v.z);
+    return l > 1e-6 ? { x: v.x / l, y: v.y / l, z: v.z / l } : { x: 0, y: 1, z: 0 };
+  },
+  // 로드리게스 회전 공식(Rodrigues' Rotation Formula)을 이용한 뱅크각(롤링) 회전
+  rotateAxis: (v, axis, angle) => {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const kCrossV = Vec3.cross(axis, v);
+    const kDotV = Vec3.dot(axis, v);
+    return {
+      x: v.x * c + kCrossV.x * s + axis.x * kDotV * (1 - c),
+      y: v.y * c + kCrossV.y * s + axis.y * kDotV * (1 - c),
+      z: v.z * c + kCrossV.z * s + axis.z * kDotV * (1 - c)
+    };
+  }
+};
+
+// 3D Catmull-Rom 스플라인 보간 함수
+function catmullRom3D(p0, p1, p2, p3, t) {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return {
+    x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+    y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
+    z: 0.5 * ((2 * p1.z) + (-p0.z + p2.z) * t + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * t3)
+  };
+}
+
+// 트랙 데이터 및 상태
+let track = {
+  samples: [],
+  totalLength: 0,
+  maxHeight: 150
+};
+
+// 시점 및 열차 상태
+let cameraMode = 'first'; // 'first' | 'third'
+let orbitYaw = 0.65;
+let orbitPitch = 0.42;
+let orbitDist = 360;
+let isDragging = false;
+let lastMouse = { x: 0, y: 0 };
+
+let train = {
+  distance: 0,
+  speed: 45,
+  boostTimer: 0
+};
+
+// 3D 스플라인 트랙 절차적 생성 (급상승 언덕, 급강하 낙하, 360도 수직 루프, 고속 뱅크 코너 포함)
+function generateRollerCoaster(randomize = false) {
+  const pts = [];
+  const scale = randomize ? (0.85 + Math.random() * 0.35) : 1.0;
+  const hScale = randomize ? (0.85 + Math.random() * 0.4) : 1.0;
+
+  // 1. 출발 스테이션 & 체인 리프트 상승 구간
+  pts.push({ x: 0, y: 25, z: -260 });
+  pts.push({ x: 0, y: 25, z: -120 });
+  pts.push({ x: 0, y: 95 * hScale, z: 20 });
+  pts.push({ x: 0, y: 185 * hScale, z: 160 }); // 최고점 (First Drop 직전)
+
+  // 2. 초대형 급강하 (First Drop)
+  pts.push({ x: 20, y: 90 * hScale, z: 290 });
+  pts.push({ x: 60, y: 18, z: 400 });
+
+  // 3. 360도 수직 루프 (Vertical Loop)
+  const loopZ = 520;
+  const loopR = 62 * hScale;
+  const loopBaseY = 20;
+  pts.push({ x: 68, y: loopBaseY + loopR * 0.85, z: loopZ + loopR * 0.95 });
+  pts.push({ x: 76, y: loopBaseY + loopR * 2.0, z: loopZ }); // 루프 최상단 (거꾸로 뒤집힘)
+  pts.push({ x: 84, y: loopBaseY + loopR * 0.85, z: loopZ - loopR * 0.95 });
+  pts.push({ x: 92, y: 22, z: loopZ + 40 });
+
+  // 4. 고속 뱅크 선회 언덕 (Overbanked Turn)
+  pts.push({ x: 240 * scale, y: 115 * hScale, z: 540 });
+  pts.push({ x: 380 * scale, y: 135 * hScale, z: 340 });
+  pts.push({ x: 350 * scale, y: 45, z: 120 });
+
+  // 5. 에어타임 힐 (Airtime Camelback Hills)
+  pts.push({ x: 240 * scale, y: 110 * hScale, z: -40 });
+  pts.push({ x: 150 * scale, y: 30, z: -180 });
+  pts.push({ x: 75 * scale, y: 85 * hScale, z: -310 });
+  pts.push({ x: 0, y: 25, z: -370 });
+
+  // 스플라인 고밀도 샘플링
+  const rawPoints = [];
+  const n = pts.length;
+  const stepsPerSeg = 42;
+
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+    const p3 = pts[(i + 2) % n];
+
+    for (let j = 0; j < stepsPerSeg; j++) {
+      const t = j / stepsPerSeg;
+      rawPoints.push(catmullRom3D(p0, p1, p2, p3, t));
+    }
+  }
+
+  // 호 길이(Arc-length) 누적 및 Frenet/Parallel Transport + 외적 기반 뱅크각 프레임 계산
+  track.samples = [];
+  let accumDist = 0;
+  let maxH = 0;
+  const total = rawPoints.length;
+
+  // 초기 상향 벡터
+  let prevUp = { x: 0, y: 1, z: 0 };
+
+  for (let i = 0; i < total; i++) {
+    const prev = rawPoints[(i - 1 + total) % total];
+    const curr = rawPoints[i];
+    const next = rawPoints[(i + 1) % total];
+
+    if (i > 0) {
+      accumDist += Vec3.len(Vec3.sub(curr, prev));
+    }
+    if (curr.y > maxH) maxH = curr.y;
+
+    // 1. 접선 벡터 (Tangent)
+    const tangent = Vec3.norm(Vec3.sub(next, prev));
+
+    // 2. 평행 이동 프레임(Parallel Transport)으로 수직 루프에서도 뒤집힘(Gimbal Flip) 없이 연속적인 Up/Right 산출
+    let right = Vec3.cross(tangent, prevUp);
+    if (Vec3.len(right) < 1e-4) {
+      right = Vec3.cross(tangent, { x: 1, y: 0, z: 0 });
+    }
+    right = Vec3.norm(right);
+    let baseUp = Vec3.norm(Vec3.cross(right, tangent));
+    prevUp = baseUp;
+
+    // 3. 수평 곡률(횡방향 가속도)을 외적으로 계산하여 자연스러운 트랙 뱅크(기울기) 적용
+    const tPrev = Vec3.norm(Vec3.sub(curr, prev));
+    const tNext = Vec3.norm(Vec3.sub(next, curr));
+    const curvatureVec = Vec3.sub(tNext, tPrev);
+    // 수평면에서의 회전 방향(좌/우 선회)을 외적의 Y성분으로 추출
+    const turnSign = Vec3.cross(tPrev, tNext).y;
+    const lateralCurvature = Vec3.len(curvatureVec) * Math.sign(turnSign);
+    const bankAngle = Math.max(-1.15, Math.min(1.15, lateralCurvature * 14.0));
+
+    // 접선 벡터를 축으로 뱅크각만큼 회전시켜 최종 우측(Right) 및 상향(Up) 벡터 확정
+    const bankedRight = Vec3.rotateAxis(right, tangent, bankAngle);
+    const bankedUp = Vec3.norm(Vec3.cross(bankedRight, tangent));
+
+    track.samples.push({
+      pos: curr,
+      dist: accumDist,
+      tangent,
+      right: bankedRight,
+      up: bankedUp,
+      bankAngle
+    });
+  }
+
+  track.totalLength = accumDist + Vec3.len(Vec3.sub(rawPoints[0], rawPoints[total - 1]));
+  track.maxHeight = maxH;
+  train.distance = 0;
+  train.speed = 42;
+}
+
+// 누적 이동 거리(dist)를 기반으로 스플라인 위의 보간된 위치 및 로컬 좌표계(T, R, U) 조회
+function sampleTrackAtDistance(dist) {
+  const totalLen = track.totalLength;
+  let d = ((dist % totalLen) + totalLen) % totalLen;
+
+  const samples = track.samples;
+  const n = samples.length;
+
+  // 이진 탐색으로 구간 검색
+  let low = 0, high = n - 1;
+  while (low < high) {
+    const mid = Math.floor((low + high + 1) / 2);
+    if (samples[mid].dist <= d) low = mid;
+    else high = mid - 1;
+  }
+
+  const s0 = samples[low];
+  const s1 = samples[(low + 1) % n];
+  const segLen = (low === n - 1) ? (totalLen - s0.dist) : (s1.dist - s0.dist);
+  const alpha = segLen > 1e-5 ? (d - s0.dist) / segLen : 0;
+
+  const pos = Vec3.add(s0.pos, Vec3.scale(Vec3.sub(s1.pos, s0.pos), alpha));
+  const tangent = Vec3.norm(Vec3.add(Vec3.scale(s0.tangent, 1 - alpha), Vec3.scale(s1.tangent, alpha)));
+  const right = Vec3.norm(Vec3.add(Vec3.scale(s0.right, 1 - alpha), Vec3.scale(s1.right, alpha)));
+  const up = Vec3.norm(Vec3.cross(right, tangent));
+
+  return { pos, tangent, right, up, progress: d / totalLen };
+}
+
+// ==========================================
+// 3D 소프트웨어 투영(Projection) 및 카메라 변환
+// ==========================================
+function getCameraState(trainFrame) {
+  if (cameraMode === 'first') {
+    // 1인칭 탑승자 눈 위치: 트랙 중심에서 Up 방향으로 약간 위, 전방 주시
+    const eye = Vec3.add(trainFrame.pos, Vec3.scale(trainFrame.up, 4.8));
+    const forward = trainFrame.tangent;
+    const up = trainFrame.up;
+    const right = Vec3.norm(Vec3.cross(forward, up));
+    // 속도에 비례한 동적 시야각(FOV) 확장으로 강렬한 속도감 연출
+    const speedRatio = Math.min(Math.max((train.speed - 30) / 140, 0), 1);
+    const fov = 72 + speedRatio * 34; // 72도 -> 최대 106도까지 확장
+    return { eye, forward, right, up, fov };
+  } else {
+    // 3인칭 궤도 카메라: 열차 또는 트랙 전체를 조망하는 넓은 시야
+    const target = Vec3.add(trainFrame.pos, { x: 0, y: 12, z: 0 });
+    const cosP = Math.cos(orbitPitch);
+    const sinP = Math.sin(orbitPitch);
+    const cosY = Math.cos(orbitYaw);
+    const sinY = Math.sin(orbitYaw);
+
+    const offset = {
+      x: orbitDist * cosP * sinY,
+      y: Math.max(15, orbitDist * sinP),
+      z: orbitDist * cosP * cosY
+    };
+    const eye = Vec3.add(target, offset);
+    const forward = Vec3.norm(Vec3.sub(target, eye));
+    const worldUp = { x: 0, y: 1, z: 0 };
+    const right = Vec3.norm(Vec3.cross(forward, worldUp));
+    const up = Vec3.norm(Vec3.cross(right, forward));
+    return { eye, forward, right, up, fov: 62 };
+  }
+}
+
+function project3D(worldPt, cam) {
+  const rel = Vec3.sub(worldPt, cam.eye);
+  const z = Vec3.dot(rel, cam.forward);
+  if (z <= 0.8) return null; // 카메라 근평면(Near Clipping Plane) 뒤쪽 컬링
+
+  const x = Vec3.dot(rel, cam.right);
+  const y = Vec3.dot(rel, cam.up);
+
+  const focalLength = (height * 0.5) / Math.tan((cam.fov * Math.PI / 180) * 0.5);
+  const scale = focalLength / z;
+
+  return {
+    sx: width * 0.5 + x * scale,
+    sy: height * 0.5 - y * scale,
+    depth: z,
+    scale
+  };
+}
+
+// ==========================================
+// 물리 시뮬레이션 (역학적 에너지 보존 + 체인 리프트)
+// ==========================================
+function updatePhysics(dt) {
+  const frame = sampleTrackAtDistance(train.distance);
+
+  // 중력 가속도 성분 (접선 방향 투영: 내리막 가속, 오르막 감속)
+  const gravity = 38.0;
+  const slopeAccel = -gravity * frame.tangent.y;
+
+  // 공기 및 레일 마찰 저항
+  const drag = -0.045 * train.speed;
+
+  train.speed += (slopeAccel + drag) * dt;
+
+  // 초기 체인 리프트 구간(진행률 0~16%)에서는 일정 속도 이상 유지
+  if (frame.progress < 0.16 && train.speed < 44) {
+    train.speed += (44 - train.speed) * 4.0 * dt;
+  }
+
+  // 부스터 입력 처리
+  if (train.boostTimer > 0) {
+    train.speed += 85 * dt;
+    train.boostTimer -= dt;
+  }
+
+  // 최소 주행 속도 보장 (멈춤 방지)
+  train.speed = Math.max(24, Math.min(185, train.speed));
+  train.distance = (train.distance + train.speed * dt) % track.totalLength;
+
+  // G-Force 계산 (중력 + 곡률 원심 가속도 근사)
+  const nextFrame = sampleTrackAtDistance(train.distance + 4.0);
+  const dTangent = Vec3.sub(nextFrame.tangent, frame.tangent);
+  const curvature = Vec3.len(dTangent) / 4.0;
+  const centripetal = (train.speed * train.speed * curvature) / 38.0;
+  const upDot = Vec3.dot(frame.up, { x: 0, y: 1, z: 0 });
+  const gForce = upDot + centripetal * Math.sign(Vec3.dot(dTangent, frame.up));
+
+  // HUD 갱신
+  const kmh = Math.round(train.speed * 1.45);
+  document.getElementById('speedText').textContent = kmh + ' km/h';
+  document.getElementById('heightText').textContent = Math.max(0, (frame.pos.y - 15) * 0.45).toFixed(1) + ' m';
+  document.getElementById('gforceText').textContent = gForce.toFixed(1) + ' G';
+  document.getElementById('progressText').textContent = Math.round(frame.progress * 100) + '%';
+
+  // 1인칭 시점 고속 주행 시 화면 외곽 스피드 라인 효과
+  if (cameraMode === 'first' && kmh > 115) {
+    const intensity = Math.min((kmh - 115) / 130, 0.85);
+    speedLinesEl.style.opacity = intensity.toFixed(2);
+  } else {
+    speedLinesEl.style.opacity = '0';
+  }
+}
+
+// ==========================================
+// 3D 장면 렌더링 (지면 그리드, 지지대, 트랙 레일, 열차, 속도 파티클)
+// ==========================================
+const speedParticles = Array.from({ length: 55 }, () => ({
+  x: (Math.random() - 0.5) * 900,
+  y: Math.random() * 260 + 10,
+  z: (Math.random() - 0.5) * 1100
+}));
+
+function render() {
+  const trainFrame = sampleTrackAtDistance(train.distance);
+  const cam = getCameraState(trainFrame);
+
+  // 1. 하늘 및 원경 그라데이션 배경
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+  skyGrad.addColorStop(0, '#030712');
+  skyGrad.addColorStop(0.55, '#0f172a');
+  skyGrad.addColorStop(1, '#1e293b');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // 2. 지면 3D 원근 그리드 렌더링 (속도감 및 공간감 기준점)
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+  ctx.lineWidth = 1;
+  const gridRange = 900;
+  const gridStep = 100;
+  ctx.beginPath();
+  for (let x = -gridRange; x <= gridRange; x += gridStep) {
+    const p1 = project3D({ x, y: 0, z: -gridRange }, cam);
+    const p2 = project3D({ x, y: 0, z: gridRange }, cam);
+    if (p1 && p2) {
+      ctx.moveTo(p1.sx, p1.sy);
+      ctx.lineTo(p2.sx, p2.sy);
+    }
+  }
+  for (let z = -gridRange; z <= gridRange; z += gridStep) {
+    const p1 = project3D({ x: -gridRange, y: 0, z }, cam);
+    const p2 = project3D({ x: gridRange, y: 0, z }, cam);
+    if (p1 && p2) {
+      ctx.moveTo(p1.sx, p1.sy);
+      ctx.lineTo(p2.sx, p2.sy);
+    }
+  }
+  ctx.stroke();
+
+  const samples = track.samples;
+  const n = samples.length;
+
+  // 3. 트랙 지지대 기둥 (Support Pillars) 렌더링
+  ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
+  for (let i = 0; i < n; i += 14) {
+    const s = samples[i];
+    // 뒤집힌 루프 상단 구간은 지면 기둥 생략
+    if (s.up.y < 0.2) continue;
+    const topPt = project3D(Vec3.sub(s.pos, Vec3.scale(s.up, 2.2)), cam);
+    const botPt = project3D({ x: s.pos.x, y: 0, z: s.pos.z }, cam);
+    if (topPt && botPt) {
+      ctx.lineWidth = Math.max(1, Math.min(5, 180 / topPt.depth));
+      ctx.beginPath();
+      ctx.moveTo(topPt.sx, topPt.sy);
+      ctx.lineTo(botPt.sx, botPt.sy);
+      ctx.stroke();
+    }
+  }
+
+  // 4. 스플라인 트랙 레일(좌/우 레일, 중앙 스파인, 침목) 투영 및 깊이 정렬 렌더링
+  const trackHalfGauge = 2.6;
+  const spineDrop = 2.2;
+  const segments = [];
+
+  for (let i = 0; i < n; i++) {
+    const s0 = samples[i];
+    const s1 = samples[(i + 1) % n];
+
+    const l0 = Vec3.sub(s0.pos, Vec3.scale(s0.right, trackHalfGauge));
+    const r0 = Vec3.add(s0.pos, Vec3.scale(s0.right, trackHalfGauge));
+    const c0 = Vec3.sub(s0.pos, Vec3.scale(s0.up, spineDrop));
+
+    const l1 = Vec3.sub(s1.pos, Vec3.scale(s1.right, trackHalfGauge));
+    const r1 = Vec3.add(s1.pos, Vec3.scale(s1.right, trackHalfGauge));
+    const c1 = Vec3.sub(s1.pos, Vec3.scale(s1.up, spineDrop));
+
+    const pl0 = project3D(l0, cam);
+    const pr0 = project3D(r0, cam);
+    const pc0 = project3D(c0, cam);
+    const pl1 = project3D(l1, cam);
+    const pr1 = project3D(r1, cam);
+    const pc1 = project3D(c1, cam);
+
+    if (pl0 && pr0 && pl1 && pr1) {
+      const avgDepth = (pl0.depth + pr0.depth + pl1.depth + pr1.depth) * 0.25;
+      segments.push({ i, pl0, pr0, pc0, pl1, pr1, pc1, depth: avgDepth, progress: i / n });
+    }
+  }
+
+  // 화가 알고리즘(Painter's Algorithm): 먼 트랙부터 가까운 트랙 순으로 렌더링
+  segments.sort((a, b) => b.depth - a.depth);
+
+  for (const seg of segments) {
+    const w = Math.max(1.2, Math.min(7, 260 / seg.depth));
+
+    // 침목 (Cross-ties)
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = w * 0.85;
+    ctx.beginPath();
+    ctx.moveTo(seg.pl0.sx, seg.pl0.sy);
+    ctx.lineTo(seg.pr0.sx, seg.pr0.sy);
+    if (seg.pc0) {
+      ctx.lineTo(seg.pc0.sx, seg.pc0.sy);
+      ctx.lineTo(seg.pl0.sx, seg.pl0.sy);
+    }
+    ctx.stroke();
+
+    // 중앙 메인 파이프 스파인
+    if (seg.pc0 && seg.pc1) {
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = w * 1.35;
+      ctx.beginPath();
+      ctx.moveTo(seg.pc0.sx, seg.pc0.sy);
+      ctx.lineTo(seg.pc1.sx, seg.pc1.sy);
+      ctx.stroke();
+    }
+
+    // 좌측 & 우측 주행 레일 (체인 리프트 구간은 주황색, 일반 구간은 네온 시안/화이트)
+    ctx.strokeStyle = seg.progress < 0.16 ? '#f59e0b' : '#38bdf8';
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(seg.pl0.sx, seg.pl0.sy);
+    ctx.lineTo(seg.pl1.sx, seg.pl1.sy);
+    ctx.moveTo(seg.pr0.sx, seg.pr0.sy);
+    ctx.lineTo(seg.pr1.sx, seg.pr1.sy);
+    ctx.stroke();
+  }
+
+  // 5. 열차(Coaster Train) 렌더링
+  // 1인칭 모드일 때는 앞범퍼 노즈콘만 하단에 살짝 노출, 3인칭 모드일 때는 4량 편성 전체 렌더링
+  const numCars = cameraMode === 'first' ? 1 : 4;
+  const carSpacing = 8.5;
+
+  for (let c = numCars - 1; c >= 0; c--) {
+    const carDist = train.distance - c * carSpacing;
+    const cf = sampleTrackAtDistance(carDist);
+
+    const hw = 2.8;
+    const hl = 3.6;
+    const hh = 2.4;
+
+    // 1인칭 시점에서는 선두 차량의 앞부분만 시야 하단에 표시
+    const frontOffset = cameraMode === 'first' ? 4.2 : hl;
+    const rearOffset = cameraMode === 'first' ? 1.8 : -hl;
+
+    const corners3D = [
+      // 하단 4점
+      Vec3.add(cf.pos, Vec3.add(Vec3.scale(cf.right, -hw), Vec3.scale(cf.tangent, rearOffset))),
+      Vec3.add(cf.pos, Vec3.add(Vec3.scale(cf.right,  hw), Vec3.scale(cf.tangent, rearOffset))),
+      Vec3.add(cf.pos, Vec3.add(Vec3.scale(cf.right,  hw), Vec3.scale(cf.tangent, frontOffset))),
+      Vec3.add(cf.pos, Vec3.add(Vec3.scale(cf.right, -hw), Vec3.scale(cf.tangent, frontOffset))),
+      // 상단 4점
+      Vec3.add(cf.pos, Vec3.add(Vec3.scale(cf.up, hh), Vec3.add(Vec3.scale(cf.right, -hw), Vec3.scale(cf.tangent, rearOffset)))),
+      Vec3.add(cf.pos, Vec3.add(Vec3.scale(cf.up, hh), Vec3.add(Vec3.scale(cf.right,  hw), Vec3.scale(cf.tangent, rearOffset)))),
+      Vec3.add(cf.pos, Vec3.add(Vec3.scale(cf.up, hh), Vec3.add(Vec3.scale(cf.right,  hw), Vec3.scale(cf.tangent, frontOffset)))),
+      Vec3.add(cf.pos, Vec3.add(Vec3.scale(cf.up, hh), Vec3.add(Vec3.scale(cf.right, -hw), Vec3.scale(cf.tangent, frontOffset))))
+    ];
+
+    const pts2D = corners3D.map(p => project3D(p, cam));
+    if (pts2D.every(p => p !== null)) {
+      ctx.fillStyle = c === 0 ? '#f43f5e' : '#e11d48';
+      ctx.strokeStyle = '#fda4af';
+      ctx.lineWidth = 1.5;
+
+      // 상판 및 측면 폴리곤 그리기
+      const faces = [
+        [4, 5, 6, 7], // 상판
+        [0, 1, 5, 4], // 후면
+        [2, 3, 7, 6], // 전면
+        [1, 2, 6, 5], // 우측면
+        [3, 0, 4, 7]  // 좌측면
+      ];
+      for (const f of faces) {
+        ctx.beginPath();
+        ctx.moveTo(pts2D[f[0]].sx, pts2D[f[0]].sy);
+        for (let k = 1; k < 4; k++) ctx.lineTo(pts2D[f[k]].sx, pts2D[f[k]].sy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  }
+
+  // 6. 1인칭 시점 공기 흐름 파티클 (속도 체감 극대화)
+  if (cameraMode === 'first') {
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.45)';
+    ctx.lineWidth = 1.5;
+    for (const p of speedParticles) {
+      // 열차 주변 공간에 파티클 재배치
+      const rel = Vec3.sub(p, cam.eye);
+      if (Vec3.len(rel) > 220 || Vec3.dot(rel, cam.forward) < -10) {
+        const spawn = Vec3.add(cam.eye, Vec3.scale(cam.forward, 80 + Math.random() * 130));
+        const offsetR = Vec3.scale(cam.right, (Math.random() - 0.5) * 140);
+        const offsetU = Vec3.scale(cam.up, (Math.random() - 0.5) * 100);
+        const finalPos = Vec3.add(spawn, Vec3.add(offsetR, offsetU));
+        p.x = finalPos.x; p.y = finalPos.y; p.z = finalPos.z;
+      }
+
+      const pHead = project3D(p, cam);
+      const tailWorld = Vec3.sub(p, Vec3.scale(cam.forward, train.speed * 0.14));
+      const pTail = project3D(tailWorld, cam);
+      if (pHead && pTail) {
+        ctx.beginPath();
+        ctx.moveTo(pHead.sx, pHead.sy);
+        ctx.lineTo(pTail.sx, pTail.sy);
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+// ==========================================
+// UI 및 입력 이벤트 컨트롤러
+// ==========================================
+function toggleCameraMode() {
+  cameraMode = cameraMode === 'first' ? 'third' : 'first';
+  const btn = document.getElementById('btnToggleCam');
+  const txt = document.getElementById('camModeText');
+  if (cameraMode === 'first') {
+    btn.classList.add('active-cam');
+    txt.textContent = '1인칭 (탑승 시점)';
+    txt.style.color = '#f43f5e';
+  } else {
+    btn.classList.remove('active-cam');
+    txt.textContent = '3인칭 (와이드 조망)';
+    txt.style.color = '#38bdf8';
+  }
+}
+
+document.getElementById('btnToggleCam').addEventListener('click', toggleCameraMode);
+document.getElementById('btnNewTrack').addEventListener('click', () => generateRollerCoaster(true));
+document.getElementById('btnBoost').addEventListener('click', () => { train.boostTimer = 1.8; });
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyC') toggleCameraMode();
+  if (e.code === 'Space') {
+    e.preventDefault();
+    train.boostTimer = 1.8;
+  }
+});
+
+// 3인칭 시점 마우스 드래그 회전 및 휠 줌
+canvas.addEventListener('mousedown', (e) => {
+  isDragging = true;
+  lastMouse = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('mouseup', () => { isDragging = false; });
+window.addEventListener('mousemove', (e) => {
+  if (!isDragging || cameraMode !== 'third') return;
+  const dx = e.clientX - lastMouse.x;
+  const dy = e.clientY - lastMouse.y;
+  orbitYaw -= dx * 0.007;
+  orbitPitch = Math.max(0.08, Math.min(1.45, orbitPitch + dy * 0.007));
+  lastMouse = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('wheel', (e) => {
+  if (cameraMode !== 'third') return;
+  orbitDist = Math.max(110, Math.min(850, orbitDist + e.deltaY * 0.35));
+}, { passive: true });
+
+// 메인 루프
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  updatePhysics(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+generateRollerCoaster(false);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

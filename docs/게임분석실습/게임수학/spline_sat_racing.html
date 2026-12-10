@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Catmull-Rom Spline & SAT Racing</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: #0f172a;
+    color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+  #hud {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 14px 18px;
+    pointer-events: none;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  }
+  #hud h1 {
+    font-size: 16px;
+    color: #38bdf8;
+    margin-bottom: 8px;
+    letter-spacing: 0.5px;
+  }
+  .stat {
+    font-size: 13px;
+    margin-bottom: 4px;
+    color: #cbd5e1;
+  }
+  .stat span {
+    color: #fff;
+    font-weight: 600;
+  }
+  #controls {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    backdrop-filter: blur(6px);
+  }
+  button {
+    background: #2563eb;
+    color: white;
+    border: none;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover { background: #1d4ed8; }
+  button.secondary { background: #334155; }
+  button.secondary:hover { background: #475569; }
+  label {
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    color: #cbd5e1;
+  }
+  #help {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    background: rgba(15, 23, 42, 0.8);
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 12px;
+    color: #94a3b8;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <h1>SPLINE + CROSS PRODUCT + SAT</h1>
+  <div class="stat">속도: <span id="speedVal">0</span> km/h</div>
+  <div class="stat">랩 (Lap): <span id="lapVal">1</span></div>
+  <div class="stat">현재 랩 타임: <span id="timeVal">0.00</span> s</div>
+  <div class="stat">최고 기록: <span id="bestVal">--</span></div>
+  <div class="stat">SAT 충돌 상태: <span id="colVal" style="color:#4ade80;">정상 주행</span></div>
+</div>
+
+<div id="controls">
+  <button id="btnNewTrack">새 랜덤 고차원 트랙 생성</button>
+  <button id="btnResetCar" class="secondary">차량 위치 초기화 (R)</button>
+  <label><input type="checkbox" id="chkDebug" checked> 벡터 외적 & SAT 히트박스 표시</label>
+</div>
+
+<div id="help">
+  조작: <b>W / ↑</b> 가속 &nbsp;|&nbsp; <b>S / ↓</b> 브레이크/후진 &nbsp;|&nbsp; <b>A, D / ←, →</b> 조향 &nbsp;|&nbsp; <b>Space</b> 드리프트 &nbsp;|&nbsp; <b>R</b> 리셋
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let width = canvas.width = window.innerWidth;
+let height = canvas.height = window.innerHeight;
+
+window.addEventListener('resize', () => {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+});
+
+// 2D 벡터 연산 유틸리티 (외적 포함)
+const Vec2 = {
+  add: (a, b) => ({ x: a.x + b.x, y: a.y + b.y }),
+  sub: (a, b) => ({ x: a.x - b.x, y: a.y - b.y }),
+  scale: (v, s) => ({ x: v.x * s, y: v.y * s }),
+  dot: (a, b) => a.x * b.x + a.y * b.y,
+  // 2D 벡터 외적 (스칼라 z성분: a.x * b.y - a.y * b.x)
+  cross: (a, b) => a.x * b.y - a.y * b.x,
+  // 3D 상향 벡터 (0, 0, 1)과 접선 벡터 T의 외적 => 좌/우 법선 벡터 산출
+  crossUp: (tangent) => ({ x: -tangent.y, y: tangent.x }),
+  len: (v) => Math.hypot(v.x, v.y),
+  norm: (v) => {
+    const l = Math.hypot(v.x, v.y);
+    return l > 1e-6 ? { x: v.x / l, y: v.y / l } : { x: 0, y: 0 };
+  }
+};
+
+// Catmull-Rom 스플라인 보간 함수
+function catmullRom(p0, p1, p2, p3, t) {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return {
+    x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+    y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3)
+  };
+}
+
+// 트랙 데이터 구조
+let track = {
+  controlPoints: [],
+  samples: [],
+  wallPolygons: [],
+  obstacles: [],
+  roadHalfWidth: 110
+};
+
+function generateTrack() {
+  track.controlPoints = [];
+  track.samples = [];
+  track.wallPolygons = [];
+  track.obstacles = [];
+
+  // 고차원적인 폐곡선 트랙을 위한 제어점 생성 (극좌표 기반 변형)
+  const numCtrl = 14;
+  const baseRadius = 1100;
+  for (let i = 0; i < numCtrl; i++) {
+    const angle = (i / numCtrl) * Math.PI * 2;
+    const harmonic = Math.sin(angle * 3) * 280 + Math.cos(angle * 2) * 220 + (Math.random() - 0.5) * 260;
+    const r = baseRadius + harmonic;
+    track.controlPoints.push({
+      x: Math.cos(angle) * r,
+      y: Math.sin(angle) * r
+    });
+  }
+
+  // 스플라인 샘플링 및 벡터 외적을 이용한 도로 좌/우 경계 추출
+  const segmentsPerCtrl = 24;
+  const n = track.controlPoints.length;
+
+  for (let i = 0; i < n; i++) {
+    const p0 = track.controlPoints[(i - 1 + n) % n];
+    const p1 = track.controlPoints[i];
+    const p2 = track.controlPoints[(i + 1) % n];
+    const p3 = track.controlPoints[(i + 2) % n];
+
+    for (let j = 0; j < segmentsPerCtrl; j++) {
+      const t = j / segmentsPerCtrl;
+      const pos = catmullRom(p0, p1, p2, p3, t);
+      track.samples.push({ pos });
+    }
+  }
+
+  const totalSamples = track.samples.length;
+  for (let i = 0; i < totalSamples; i++) {
+    const prev = track.samples[(i - 1 + totalSamples) % totalSamples].pos;
+    const curr = track.samples[i].pos;
+    const next = track.samples[(i + 1) % totalSamples].pos;
+
+    // 진행 방향 접선 벡터 (Tangent)
+    const tangent = Vec2.norm(Vec2.sub(next, prev));
+    // 상향 벡터(Up = (0,0,1))와 접선 벡터의 외적(Cross Product)으로 도로 수직 법선(Normal) 산출
+    const normal = Vec2.crossUp(tangent);
+
+    const leftEdge = Vec2.add(curr, Vec2.scale(normal, track.roadHalfWidth));
+    const rightEdge = Vec2.sub(curr, Vec2.scale(normal, track.roadHalfWidth));
+
+    track.samples[i].tangent = tangent;
+    track.samples[i].normal = normal;
+    track.samples[i].left = leftEdge;
+    track.samples[i].right = rightEdge;
+  }
+
+  // SAT 충돌 판정을 위한 외벽 볼록 다각형(Convex Polygon) 세그먼트 생성
+  const wallThickness = 45;
+  for (let i = 0; i < totalSamples; i++) {
+    const curr = track.samples[i];
+    const next = track.samples[(i + 1) % totalSamples];
+
+    // 왼쪽 외벽 사각형 (볼록 다각형)
+    const lOutCurr = Vec2.add(curr.left, Vec2.scale(curr.normal, wallThickness));
+    const lOutNext = Vec2.add(next.left, Vec2.scale(next.normal, wallThickness));
+    track.wallPolygons.push([curr.left, next.left, lOutNext, lOutCurr]);
+
+    // 오른쪽 외벽 사각형 (볼록 다각형)
+    const rOutCurr = Vec2.sub(curr.right, Vec2.scale(curr.normal, wallThickness));
+    const rOutNext = Vec2.sub(next.right, Vec2.scale(next.normal, wallThickness));
+    track.wallPolygons.push([next.right, curr.right, rOutCurr, rOutNext]);
+
+    // 트랙 중간중간 시케인 장애물(회전된 직사각형 폴리곤) 배치
+    if (i > 20 && i < totalSamples - 20 && i % 42 === 0) {
+      const offsetSide = (i % 84 === 0) ? 0.42 : -0.42;
+      const obsCenter = Vec2.add(curr.pos, Vec2.scale(curr.normal, track.roadHalfWidth * offsetSide));
+      const obsAngle = Math.atan2(curr.tangent.y, curr.tangent.x) + 0.35;
+      track.obstacles.push(createOBBVertices(obsCenter, 26, 14, obsAngle));
+    }
+  }
+}
+
+// 중심점, 반너비, 반높이, 회전각으로 OBB(볼록 사각형) 꼭짓점 생성
+function createOBBVertices(center, hw, hh, angle) {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const local = [
+    { x: -hw, y: -hh },
+    { x:  hw, y: -hh },
+    { x:  hw, y:  hh },
+    { x: -hw, y:  hh }
+  ];
+  return local.map(p => ({
+    x: center.x + (p.x * cos - p.y * sin),
+    y: center.y + (p.x * sin + p.y * cos)
+  }));
+}
+
+// ==========================================
+// SAT (Separating Axis Theorem - 분리축 이론)
+// ==========================================
+function getAxes(vertices) {
+  const axes = [];
+  for (let i = 0; i < vertices.length; i++) {
+    const p1 = vertices[i];
+    const p2 = vertices[(i + 1) % vertices.length];
+    const edge = Vec2.sub(p2, p1);
+    // 변 벡터와 상향 벡터의 외적(수직 법선)을 분리축으로 사용
+    const normal = Vec2.norm(Vec2.crossUp(edge));
+    axes.push(normal);
+  }
+  return axes;
+}
+
+function projectPolygon(axis, vertices) {
+  let min = Vec2.dot(axis, vertices[0]);
+  let max = min;
+  for (let i = 1; i < vertices.length; i++) {
+    const p = Vec2.dot(axis, vertices[i]);
+    if (p < min) min = p;
+    if (p > max) max = p;
+  }
+  return { min, max };
+}
+
+// 두 볼록 다각형 간의 SAT 충돌 검사 및 최소 침투 벡터(MTV) 반환
+function checkSATCollision(polyA, polyB) {
+  let overlap = Infinity;
+  let smallestAxis = null;
+
+  const axes = [...getAxes(polyA), ...getAxes(polyB)];
+
+  for (let i = 0; i < axes.length; i++) {
+    const axis = axes[i];
+    const projA = projectPolygon(axis, polyA);
+    const projB = projectPolygon(axis, polyB);
+
+    // 투영 구간이 겹치지 않으면 분리축 존재 -> 충돌 아님
+    if (projA.max < projB.min || projB.max < projA.min) {
+      return null;
+    }
+
+    const o = Math.min(projA.max, projB.max) - Math.max(projA.min, projB.min);
+    if (o < overlap) {
+      overlap = o;
+      smallestAxis = axis;
+    }
+  }
+
+  // MTV(Minimum Translation Vector) 방향이 B에서 A를 향하도록 보정
+  const centerA = polyA.reduce((acc, v) => Vec2.add(acc, v), { x: 0, y: 0 });
+  centerA.x /= polyA.length; centerA.y /= polyA.length;
+  const centerB = polyB.reduce((acc, v) => Vec2.add(acc, v), { x: 0, y: 0 });
+  centerB.x /= polyB.length; centerB.y /= polyB.length;
+
+  const dir = Vec2.sub(centerA, centerB);
+  if (Vec2.dot(dir, smallestAxis) < 0) {
+    smallestAxis = Vec2.scale(smallestAxis, -1);
+  }
+
+  return {
+    axis: smallestAxis,
+    overlap: overlap
+  };
+}
+
+// 플레이어 차량 객체
+const car = {
+  pos: { x: 0, y: 0 },
+  vel: { x: 0, y: 0 },
+  angle: 0,
+  hw: 22,
+  hh: 12,
+  accel: 680,
+  maxSpeed: 760,
+  turnSpeed: 3.1,
+  lap: 1,
+  lapStartTime: 0,
+  bestLap: null,
+  checkpointPassed: false,
+  isColliding: false
+};
+
+function resetCar() {
+  const startSample = track.samples[0];
+  car.pos = { x: startSample.pos.x, y: startSample.pos.y };
+  car.vel = { x: 0, y: 0 };
+  car.angle = Math.atan2(startSample.tangent.y, startSample.tangent.x);
+  car.lap = 1;
+  car.lapStartTime = performance.now();
+  car.checkpointPassed = false;
+  car.isColliding = false;
+}
+
+// 키보드 입력 처리
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyR') resetCar();
+});
+window.addEventListener('keyup', e => {
+  keys[e.code] = false;
+});
+
+document.getElementById('btnNewTrack').addEventListener('click', () => {
+  generateTrack();
+  resetCar();
+});
+document.getElementById('btnResetCar').addEventListener('click', resetCar);
+
+function updatePhysics(dt) {
+  const forward = { x: Math.cos(car.angle), y: Math.sin(car.angle) };
+  // 차량 진행 벡터와 상향 벡터의 외적(Cross Product)으로 측면 미끄러짐 축(Right Vector) 산출
+  const right = Vec2.crossUp(forward);
+
+  let throttle = 0;
+  if (keys['KeyW'] || keys['ArrowUp']) throttle += 1;
+  if (keys['KeyS'] || keys['ArrowDown']) throttle -= 0.7;
+
+  let steer = 0;
+  if (keys['KeyA'] || keys['ArrowLeft']) steer -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) steer += 1;
+
+  const isDrift = keys['Space'];
+
+  // 전진 가속 적용
+  car.vel = Vec2.add(car.vel, Vec2.scale(forward, throttle * car.accel * dt));
+
+  // 속도 성분을 전방(forward)과 측방(right)으로 분해 (내적 활용)
+  const forwardSpeed = Vec2.dot(car.vel, forward);
+  const lateralSpeed = Vec2.dot(car.vel, right);
+
+  // 조향 회전 (속도에 비례, 후진 시 반전)
+  const speedFactor = Math.min(Math.abs(forwardSpeed) / 140, 1);
+  const reverseSign = forwardSpeed >= -5 ? 1 : -1;
+  const steerMultiplier = isDrift ? 1.32 : 1.0;
+  car.angle += steer * car.turnSpeed * steerMultiplier * speedFactor * reverseSign * dt;
+
+  // 측방 마찰력(그립) 적용: 드리프트 시 횡방향 미끄러짐 허용
+  const grip = isDrift ? 1.8 : 7.5;
+  const dampedLateral = lateralSpeed * Math.exp(-grip * dt);
+  const dampedForward = forwardSpeed * Math.exp(-0.55 * dt);
+
+  // 속도 재합성 및 최고 속도 제한
+  const newForward = { x: Math.cos(car.angle), y: Math.sin(car.angle) };
+  const newRight = Vec2.crossUp(newForward);
+  car.vel = Vec2.add(
+    Vec2.scale(newForward, dampedForward),
+    Vec2.scale(newRight, dampedLateral)
+  );
+
+  const currentSpeed = Vec2.len(car.vel);
+  if (currentSpeed > car.maxSpeed) {
+    car.vel = Vec2.scale(Vec2.norm(car.vel), car.maxSpeed);
+  }
+
+  // 위치 적분
+  car.pos = Vec2.add(car.pos, Vec2.scale(car.vel, dt));
+
+  // SAT 충돌 검사 및 반발 응답
+  car.isColliding = false;
+  const carPoly = createOBBVertices(car.pos, car.hw, car.hh, car.angle);
+
+  // 광역 필터링(Broad-phase) 후 정밀 SAT 수행
+  const checkPolygons = (polyList, restitution) => {
+    for (let i = 0; i < polyList.length; i++) {
+      const targetPoly = polyList[i];
+      // 거리 기반 1차 필터링
+      if (Math.abs(targetPoly[0].x - car.pos.x) > 220 || Math.abs(targetPoly[0].y - car.pos.y) > 220) {
+        continue;
+      }
+      const mtv = checkSATCollision(carPoly, targetPoly);
+      if (mtv) {
+        car.isColliding = true;
+        // 침투 깊이만큼 위치 보정
+        car.pos = Vec2.add(car.pos, Vec2.scale(mtv.axis, mtv.overlap));
+        // 충돌 법선 방향 속도 반사 및 감쇠
+        const vn = Vec2.dot(car.vel, mtv.axis);
+        if (vn < 0) {
+          car.vel = Vec2.sub(car.vel, Vec2.scale(mtv.axis, (1 + restitution) * vn));
+          car.vel = Vec2.scale(car.vel, 0.88);
+        }
+      }
+    }
+  };
+
+  checkPolygons(track.wallPolygons, 0.35);
+  checkPolygons(track.obstacles, 0.5);
+
+  // 랩 체크 로직 (외적을 이용한 결승선 통과 방향 판별)
+  const midSample = track.samples[Math.floor(track.samples.length / 2)];
+  if (Vec2.len(Vec2.sub(car.pos, midSample.pos)) < track.roadHalfWidth * 1.4) {
+    car.checkpointPassed = true;
+  }
+
+  const startSample = track.samples[0];
+  const toCar = Vec2.sub(car.pos, startSample.pos);
+  if (car.checkpointPassed && Vec2.len(toCar) < track.roadHalfWidth * 1.3) {
+    // 결승선 벡터(normal)와 차량 위치 벡터(toCar)의 외적으로 통과 판별
+    const side = Vec2.cross(startSample.normal, toCar);
+    if (side > 0) {
+      const now = performance.now();
+      const lapDuration = (now - car.lapStartTime) / 1000;
+      if (car.bestLap === null || lapDuration < car.bestLap) {
+        car.bestLap = lapDuration;
+        document.getElementById('bestVal').textContent = car.bestLap.toFixed(2) + ' s';
+      }
+      car.lap += 1;
+      car.lapStartTime = now;
+      car.checkpointPassed = false;
+      document.getElementById('lapVal').textContent = car.lap;
+    }
+  }
+
+  // HUD 업데이트
+  document.getElementById('speedVal').textContent = Math.round(Vec2.len(car.vel) * 0.32);
+  document.getElementById('timeVal').textContent = ((performance.now() - car.lapStartTime) / 1000).toFixed(2);
+  const colEl = document.getElementById('colVal');
+  if (car.isColliding) {
+    colEl.textContent = 'SAT 충돌 발생!';
+    colEl.style.color = '#f87171';
+  } else {
+    colEl.textContent = '정상 주행';
+    colEl.style.color = '#4ade80';
+  }
+}
+
+function render() {
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.save();
+  // 카메라: 차량 중심 추적
+  ctx.translate(width / 2 - car.pos.x, height / 2 - car.pos.y);
+
+  // 배경 그리드
+  const gridSize = 120;
+  const startX = Math.floor((car.pos.x - width / 2) / gridSize) * gridSize;
+  const endX = car.pos.x + width / 2;
+  const startY = Math.floor((car.pos.y - height / 2) / gridSize) * gridSize;
+  const endY = car.pos.y + height / 2;
+
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = startX; x <= endX; x += gridSize) {
+    ctx.moveTo(x, startY);
+    ctx.lineTo(x, endY);
+  }
+  for (let y = startY; y <= endY; y += gridSize) {
+    ctx.moveTo(startX, y);
+    ctx.lineTo(endX, y);
+  }
+  ctx.stroke();
+
+  const samples = track.samples;
+  const n = samples.length;
+
+  // 아스팔트 도로 면 렌더링
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const p = samples[i].left;
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  ctx.closePath();
+
+  // 내측 구멍 뚫기 (even-odd rule)
+  for (let i = n - 1; i >= 0; i--) {
+    const p = samples[i].right;
+    if (i === n - 1) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  ctx.closePath();
+  ctx.fill('evenodd');
+
+  // 연석(Curb) 및 외벽 폴리곤 렌더링
+  for (let i = 0; i < track.wallPolygons.length; i++) {
+    const poly = track.wallPolygons[i];
+    ctx.fillStyle = (Math.floor(i / 2) % 2 === 0) ? '#ef4444' : '#f8fafc';
+    ctx.beginPath();
+    ctx.moveTo(poly[0].x, poly[0].y);
+    for (let j = 1; j < poly.length; j++) ctx.lineTo(poly[j].x, poly[j].y);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 스플라인 중심선 점선 표시
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([16, 16]);
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const p = samples[i].pos;
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  ctx.closePath();
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 결승선 (Start/Finish Line)
+  const s0 = samples[0];
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(s0.left.x, s0.left.y);
+  ctx.lineTo(s0.right.x, s0.right.y);
+  ctx.stroke();
+
+  // 시케인 장애물 렌더링
+  for (const obs of track.obstacles) {
+    ctx.fillStyle = '#f59e0b';
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(obs[0].x, obs[0].y);
+    for (let j = 1; j < obs.length; j++) ctx.lineTo(obs[j].x, obs[j].y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // 디버그 시각화: 스플라인 외적 법선 벡터 및 SAT 히트박스
+  const showDebug = document.getElementById('chkDebug').checked;
+  if (showDebug) {
+    // 스플라인 접선 & 외적 법선 벡터 표시
+    for (let i = 0; i < n; i += 4) {
+      const s = samples[i];
+      // 외적 법선 (보라색)
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(s.pos.x, s.pos.y);
+      ctx.lineTo(s.pos.x + s.normal.x * 45, s.pos.y + s.normal.y * 45);
+      ctx.stroke();
+    }
+  }
+
+  // 플레이어 차량 렌더링
+  ctx.save();
+  ctx.translate(car.pos.x, car.pos.y);
+  ctx.rotate(car.angle);
+
+  // 차체
+  ctx.fillStyle = car.isColliding ? '#ef4444' : '#38bdf8';
+  ctx.beginPath();
+  ctx.roundRect(-car.hw, -car.hh, car.hw * 2, car.hh * 2, 5);
+  ctx.fill();
+
+  // 앞유리 및 디테일
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(2, -car.hh + 3, 8, car.hh * 2 - 6);
+  // 헤드라이트
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(car.hw - 3, -car.hh + 2, 3, 4);
+  ctx.fillRect(car.hw - 3, car.hh - 6, 3, 4);
+
+  ctx.restore();
+
+  // 차량 SAT OBB 히트박스 및 속도 벡터 시각화
+  if (showDebug) {
+    const carPoly = createOBBVertices(car.pos, car.hw, car.hh, car.angle);
+    ctx.strokeStyle = car.isColliding ? '#f87171' : '#4ade80';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(carPoly[0].x, carPoly[0].y);
+    for (let i = 1; i < carPoly.length; i++) ctx.lineTo(carPoly[i].x, carPoly[i].y);
+    ctx.closePath();
+    ctx.stroke();
+
+    // 속도 벡터 화살표
+    ctx.strokeStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(car.pos.x, car.pos.y);
+    ctx.lineTo(car.pos.x + car.vel.x * 0.25, car.pos.y + car.vel.y * 0.25);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  updatePhysics(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+generateTrack();
+resetCar();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

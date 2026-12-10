@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>벡터 외적 과일 슬래셔 v3 (슬로우 모션 & 비대칭 절단)</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #121220;
+            color: #ffffff;
+            font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+            overflow: hidden;
+            user-select: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        canvas {
+            background: radial-gradient(circle at center, #22223b 0%, #0d0d1a 100%);
+            box-shadow: 0 0 35px rgba(0, 0, 0, 0.9);
+            border: 2px solid #3a3a5c;
+            border-radius: 12px;
+            cursor: crosshair;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        canvas.slow-active {
+            border-color: #00f2fe;
+            box-shadow: 0 0 40px rgba(0, 242, 254, 0.45);
+        }
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 840px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: none;
+            padding: 0 20px;
+            box-sizing: border-box;
+        }
+        .score-board {
+            font-size: 28px;
+            font-weight: bold;
+            color: #ffd700;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+        }
+        .sub-info {
+            font-size: 13px;
+            color: #a0e8af;
+            margin-top: 4px;
+        }
+        .lives-board {
+            font-size: 24px;
+            color: #ff4d4d;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+        }
+        .controls-row {
+            display: flex;
+            gap: 8px;
+            justify-content: flex-end;
+            margin-top: 6px;
+        }
+        #math-panel {
+            position: absolute;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 800px;
+            background: rgba(15, 15, 30, 0.9);
+            border: 1px solid #4a4a7c;
+            border-radius: 10px;
+            padding: 12px 20px;
+            font-size: 13.5px;
+            color: #e0e0e0;
+            pointer-events: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            line-height: 1.5;
+        }
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            margin-right: 14px;
+            font-size: 12.5px;
+        }
+        .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 5px;
+        }
+        .math-highlight {
+            color: #00f2fe;
+            font-weight: bold;
+        }
+        #slow-badge {
+            position: absolute;
+            top: 85px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 242, 254, 0.2);
+            border: 1px solid #00f2fe;
+            color: #00f2fe;
+            padding: 5px 16px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.15s;
+        }
+        #slow-badge.visible {
+            opacity: 1;
+        }
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(10, 10, 20, 0.88);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+        #overlay h1 {
+            font-size: 40px;
+            margin-bottom: 12px;
+            color: #ff9a9e;
+            text-shadow: 0 0 15px rgba(255, 154, 158, 0.6);
+        }
+        #overlay p {
+            font-size: 15.5px;
+            color: #d0d0e0;
+            max-width: 580px;
+            text-align: center;
+            line-height: 1.7;
+            margin-bottom: 25px;
+        }
+        button {
+            padding: 14px 36px;
+            font-size: 20px;
+            font-weight: bold;
+            color: #121220;
+            background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%);
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0, 242, 254, 0.4);
+            transition: transform 0.2s;
+        }
+        button:hover {
+            transform: scale(1.05);
+        }
+        .toggle-btn {
+            pointer-events: auto;
+            background: rgba(255, 255, 255, 0.15);
+            border: 1px solid #666;
+            color: #fff;
+            padding: 6px 12px;
+            font-size: 12.5px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        .toggle-btn:hover {
+            background: rgba(255, 255, 255, 0.25);
+        }
+        .toggle-btn.active {
+            background: rgba(0, 242, 254, 0.25);
+            border-color: #00f2fe;
+            color: #00f2fe;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div>
+            <div class="score-board">점수: <span id="score">0</span></div>
+            <div class="sub-info">
+                조작: <b>마우스 드래그</b> 베기 | <b>Spacebar(또는 우클릭 유지)</b> 수동 슬로우 모션
+            </div>
+        </div>
+        <div style="text-align: right;">
+            <div class="lives-board" id="lives">❤️❤️❤️</div>
+            <div class="controls-row">
+                <button class="toggle-btn active" id="autoSlowBtn">절단 순간 자동 슬로우: ON</button>
+                <button class="toggle-btn active" id="debugBtn">벡터 시각화: ON</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="slow-badge">⏱️ SLOW MOTION (0.2x 속도)</div>
+
+    <canvas id="gameCanvas" width="840" height="620"></canvas>
+
+    <div id="math-panel">
+        <div>
+            <div>
+                <span class="legend-item"><span class="dot" style="background:#00f2fe;"></span>칼날 벡터(AB)</span>
+                <span class="legend-item"><span class="dot" style="background:#ffdd59;"></span>중심 벡터(AC)</span>
+                <span class="legend-item"><span class="dot" style="background:#ff4757;"></span>수직 오차 거리(d)</span>
+                <span class="legend-item"><span class="dot" style="background:rgba(0, 242, 254, 0.4);"></span>외적 크기(평행사변형)</span>
+            </div>
+            <div style="margin-top:4px; font-size:12.5px; color:#aaa;">
+                ※ 절단 순간 자동으로 시간이 느려지며, <b>Spacebar</b>나 <b>마우스 우클릭</b>을 누르고 있으면 언제든 슬로우 모션이 발동됩니다.
+            </div>
+        </div>
+        <div id="last-calc" style="text-align: right; min-width: 240px;">
+            과일을 베어 외적을 확인하세요!
+        </div>
+    </div>
+
+    <div id="overlay">
+        <h1>⚔️ 벡터 외적 과일 슬래셔</h1>
+        <p>
+            과일이 잘리는 순간 <b>슬로우 모션</b>이 발동하여 비대칭 절단면과<br>
+            <b>평행사변형 넓이(|AB × AC|)</b>, <b>수직 오차 거리(d)</b>를 천천히 관찰할 수 있습니다.<br><br>
+            💡 <b>Spacebar</b> 또는 <b>마우스 우클릭</b>을 꾹 누르면 원하는 타이밍에<br>
+            시간을 느리게 만들어 정밀한 정중앙 절단(2배 점수)을 노릴 수 있습니다!
+        </p>
+        <button id="startBtn">게임 시작</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const livesEl = document.getElementById('lives');
+        const overlay = document.getElementById('overlay');
+        const startBtn = document.getElementById('startBtn');
+        const debugBtn = document.getElementById('debugBtn');
+        const autoSlowBtn = document.getElementById('autoSlowBtn');
+        const slowBadge = document.getElementById('slow-badge');
+        const lastCalcEl = document.getElementById('last-calc');
+
+        let score = 0;
+        let lives = 3;
+        let isPlaying = false;
+        let showDebug = true;
+        let autoSlowEnabled = true;
+        let spawnTimer = 0;
+
+        // 슬로우 모션 상태 변수
+        let hitSlowTimer = 0;      // 절단 직후 자동 슬로우 잔여 프레임
+        let isManualSlow = false;  // Spacebar 또는 우클릭 유지 상태
+        let timeScale = 1.0;       // 현재 시간 배속 (1.0 = 정상, 0.2 = 슬로우)
+
+        let fruits = [];
+        let pieces = [];
+        let particles = [];
+        let slashPoints = [];
+        let vectorEffects = [];
+        let floatingTexts = [];
+        let isMouseDown = false;
+
+        const GRAVITY = 0.25;
+
+        const FRUIT_TYPES = [
+            { name: '수박', radius: 46, color: '#2ecc71', innerColor: '#ff4757', score: 10 },
+            { name: '오렌지', radius: 36, color: '#ffa502', innerColor: '#ffdd59', score: 15 },
+            { name: '사과', radius: 34, color: '#ff3838', innerColor: '#fff200', score: 15 },
+            { name: '자몽', radius: 38, color: '#ff6b81', innerColor: '#ff4757', score: 15 },
+            { name: '용과', radius: 40, color: '#ff4d94', innerColor: '#f1f2f6', score: 20 }
+        ];
+
+        function crossProduct2D(ax, ay, bx, by) {
+            return ax * by - ay * bx;
+        }
+
+        function checkLineCircleCrossProduct(x1, y1, x2, y2, cx, cy, r) {
+            const abX = x2 - x1;
+            const abY = y2 - y1;
+            const abLen = Math.hypot(abX, abY);
+
+            if (abLen < 2) return { hit: false };
+
+            const acX = cx - x1;
+            const acY = cy - y1;
+
+            const cross = crossProduct2D(abX, abY, acX, acY);
+            const perpDist = Math.abs(cross) / abLen;
+
+            if (perpDist >= r * 0.92) {
+                return { hit: false };
+            }
+
+            const dot = abX * acX + abY * acY;
+            const t = dot / (abLen * abLen);
+
+            if (t >= -0.2 && t <= 1.2) {
+                const projX = x1 + t * abX;
+                const projY = y1 + t * abY;
+                const distToSegment = Math.hypot(cx - projX, cy - projY);
+
+                if (distToSegment < r * 0.92) {
+                    return {
+                        hit: true,
+                        cross: cross,
+                        perpDist: perpDist,
+                        signedDist: cross / abLen,
+                        abX: abX,
+                        abY: abY,
+                        acX: acX,
+                        acY: acY,
+                        projX: projX,
+                        projY: projY
+                    };
+                }
+            }
+
+            return { hit: false };
+        }
+
+        class Fruit {
+            constructor() {
+                const type = FRUIT_TYPES[Math.floor(Math.random() * FRUIT_TYPES.length)];
+                this.name = type.name;
+                this.radius = type.radius;
+                this.color = type.color;
+                this.innerColor = type.innerColor;
+                this.points = type.score;
+
+                this.x = Math.random() * (canvas.width - 220) + 110;
+                this.y = canvas.height + this.radius;
+
+                const targetX = canvas.width / 2 + (Math.random() - 0.5) * 320;
+                this.vx = (targetX - this.x) * (0.011 + Math.random() * 0.007);
+                this.vy = -(Math.random() * 3.5 + 12.0);
+
+                this.angle = 0;
+                this.vAngle = (Math.random() - 0.5) * 0.08;
+                this.sliced = false;
+            }
+
+            update(dt) {
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+                this.vy += GRAVITY * dt;
+                this.angle += this.vAngle * dt;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius * 0.74, 0, Math.PI * 2);
+                ctx.fillStyle = this.innerColor;
+                ctx.fill();
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                ctx.beginPath();
+                ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        class FruitSegmentPiece {
+            constructor(fruit, slashAngle, offsetFromCenter, isBottomSide) {
+                this.x = fruit.x;
+                this.y = fruit.y;
+                this.radius = fruit.radius;
+                this.color = fruit.color;
+                this.innerColor = fruit.innerColor;
+                this.slashAngle = slashAngle;
+                this.cutY = offsetFromCenter;
+                this.isBottomSide = isBottomSide;
+
+                const clampedRatio = Math.max(-0.92, Math.min(0.92, this.cutY / this.radius));
+                this.theta = Math.asin(clampedRatio);
+
+                const pushDir = isBottomSide ? 1 : -1;
+                const normalX = -Math.sin(slashAngle) * pushDir;
+                const normalY = Math.cos(slashAngle) * pushDir;
+
+                const sizeFactor = isBottomSide ? (1 - clampedRatio) : (1 + clampedRatio);
+                const impulse = 2.8 + (2 - sizeFactor) * 1.4;
+
+                this.vx = fruit.vx + normalX * impulse;
+                this.vy = fruit.vy + normalY * impulse - 1.2;
+                this.rotation = slashAngle;
+                this.vRotation = pushDir * (0.05 + Math.random() * 0.05);
+                this.alpha = 1.0;
+            }
+
+            update(dt) {
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+                this.vy += GRAVITY * dt;
+                this.rotation += this.vRotation * dt;
+                this.alpha -= 0.011 * dt;
+            }
+
+            draw() {
+                if (this.alpha <= 0) return;
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.alpha);
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+
+                const R = this.radius;
+                const theta = this.theta;
+
+                ctx.beginPath();
+                if (this.isBottomSide) {
+                    ctx.arc(0, 0, R, theta, Math.PI - theta, false);
+                } else {
+                    ctx.arc(0, 0, R, Math.PI - theta, Math.PI * 2 + theta, false);
+                }
+                ctx.closePath();
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                const innerR = R * 0.74;
+                if (Math.abs(this.cutY) < innerR) {
+                    const innerTheta = Math.asin(this.cutY / innerR);
+                    ctx.beginPath();
+                    if (this.isBottomSide) {
+                        ctx.arc(0, 0, innerR, innerTheta, Math.PI - innerTheta, false);
+                    } else {
+                        ctx.arc(0, 0, innerR, Math.PI - innerTheta, Math.PI * 2 + innerTheta, false);
+                    }
+                    ctx.closePath();
+                    ctx.fillStyle = this.innerColor;
+                    ctx.fill();
+                } else {
+                    const isLargerPiece = (this.isBottomSide && this.cutY < 0) || (!this.isBottomSide && this.cutY > 0);
+                    if (isLargerPiece) {
+                        ctx.beginPath();
+                        ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+                        ctx.fillStyle = this.innerColor;
+                        ctx.fill();
+                    }
+                }
+
+                const halfChord = Math.sqrt(Math.max(0, R * R - this.cutY * this.cutY));
+                ctx.beginPath();
+                ctx.moveTo(-halfChord, this.cutY);
+                ctx.lineTo(halfChord, this.cutY);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+
+                ctx.restore();
+            }
+        }
+
+        class JuiceParticle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 6 + 2;
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                this.radius = Math.random() * 4 + 2;
+                this.alpha = 1;
+            }
+
+            update(dt) {
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+                this.vy += GRAVITY * 0.5 * dt;
+                this.alpha -= 0.025 * dt;
+            }
+
+            draw() {
+                if (this.alpha <= 0) return;
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.alpha);
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        class VectorVisual {
+            constructor(x1, y1, x2, y2, cx, cy, res, radius) {
+                this.x1 = x1;
+                this.y1 = y1;
+                this.x2 = x2;
+                this.y2 = y2;
+                this.cx = cx;
+                this.cy = cy;
+                this.res = res;
+                this.radius = radius;
+                this.life = 85;
+            }
+
+            update(dt) {
+                // 시각 정보는 슬로우 모션 중에도 충분히 읽을 수 있도록 완만하게 감소
+                this.life -= Math.max(0.4, dt);
+            }
+
+            draw() {
+                if (!showDebug || this.life <= 0) return;
+                const alpha = Math.min(1, this.life / 25);
+                ctx.save();
+                ctx.globalAlpha = alpha;
+
+                const { acX, acY, projX, projY, cross, perpDist } = this.res;
+
+                ctx.beginPath();
+                ctx.moveTo(this.x1, this.y1);
+                ctx.lineTo(this.x2, this.y2);
+                ctx.lineTo(this.x2 + acX, this.y2 + acY);
+                ctx.lineTo(this.cx, this.cy);
+                ctx.closePath();
+                ctx.fillStyle = cross >= 0 ? 'rgba(0, 242, 254, 0.2)' : 'rgba(255, 165, 2, 0.2)';
+                ctx.fill();
+                ctx.strokeStyle = cross >= 0 ? 'rgba(0, 242, 254, 0.5)' : 'rgba(255, 165, 2, 0.5)';
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+
+                this.drawArrow(this.x1, this.y1, this.x2, this.y2, '#00f2fe', 3);
+                this.drawArrow(this.x1, this.y1, this.cx, this.cy, '#ffdd59', 2);
+
+                ctx.beginPath();
+                ctx.moveTo(this.cx, this.cy);
+                ctx.lineTo(projX, projY);
+                ctx.strokeStyle = '#ff4757';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+
+                ctx.fillStyle = '#ff4757';
+                ctx.beginPath();
+                ctx.arc(projX, projY, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                const ratio = Math.round((perpDist / this.radius) * 100);
+                const sideLabel = cross >= 0 ? '오른쪽 빗겨감 (+)' : '왼쪽 빗겨감 (-)';
+                const cutType = ratio <= 15 ? '🎯 정중앙 절단!' : `비대칭 절단 (중심오차 ${ratio}%)`;
+
+                ctx.font = 'bold 13px sans-serif';
+                ctx.fillStyle = '#ffffff';
+                ctx.shadowColor = 'rgba(0,0,0,0.9)';
+                ctx.shadowBlur = 4;
+
+                const textX = Math.min(canvas.width - 210, Math.max(20, this.cx + 15));
+                const textY = Math.max(40, this.cy - 20);
+
+                ctx.fillText(`${cutType}`, textX, textY);
+                ctx.fillStyle = cross >= 0 ? '#00f2fe' : '#ffa502';
+                ctx.font = '12px sans-serif';
+                ctx.fillText(`외적: ${Math.round(cross)} [${sideLabel}]`, textX, textY + 17);
+                ctx.fillStyle = '#ff6b81';
+                ctx.fillText(`수직거리 d = ${perpDist.toFixed(1)}px`, textX, textY + 33);
+
+                ctx.restore();
+            }
+
+            drawArrow(fromX, fromY, toX, toY, color, width) {
+                const headlen = 9;
+                const angle = Math.atan2(toY - fromY, toX - fromX);
+                ctx.beginPath();
+                ctx.moveTo(fromX, fromY);
+                ctx.lineTo(toX, toY);
+                ctx.strokeStyle = color;
+                ctx.lineWidth = width;
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(toX, toY);
+                ctx.lineTo(toX - headlen * Math.cos(angle - Math.PI / 6), toY - headlen * Math.sin(angle - Math.PI / 6));
+                ctx.lineTo(toX - headlen * Math.cos(angle + Math.PI / 6), toY - headlen * Math.sin(angle + Math.PI / 6));
+                ctx.closePath();
+                ctx.fillStyle = color;
+                ctx.fill();
+            }
+        }
+
+        class FloatingText {
+            constructor(x, y, text, color) {
+                this.x = x;
+                this.y = y;
+                this.text = text;
+                this.color = color;
+                this.life = 55;
+            }
+            update(dt) {
+                this.y -= 1.2 * Math.max(0.4, dt);
+                this.life -= Math.max(0.4, dt);
+            }
+            draw() {
+                if (this.life <= 0) return;
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, this.life / 20);
+                ctx.font = 'bold 20px sans-serif';
+                ctx.fillStyle = this.color;
+                ctx.textAlign = 'center';
+                ctx.shadowColor = 'rgba(0,0,0,0.8)';
+                ctx.shadowBlur = 4;
+                ctx.fillText(this.text, this.x, this.y);
+                ctx.restore();
+            }
+        }
+
+        function sliceFruit(fruit, res, x1, y1, x2, y2) {
+            fruit.sliced = true;
+
+            // 자동 슬로우 모션 발동 (약 55프레임 동안 시간 감속)
+            if (autoSlowEnabled) {
+                hitSlowTimer = 55;
+            }
+
+            const errorRatio = res.perpDist / fruit.radius;
+            const isCritical = errorRatio <= 0.15;
+            const earnedPoints = isCritical ? fruit.points * 2 : fruit.points;
+
+            score += earnedPoints;
+            scoreEl.textContent = score;
+
+            const slashAngle = Math.atan2(y2 - y1, x2 - x1);
+            const cutOffset = -res.signedDist;
+
+            pieces.push(new FruitSegmentPiece(fruit, slashAngle, cutOffset, true));
+            pieces.push(new FruitSegmentPiece(fruit, slashAngle, cutOffset, false));
+
+            for (let i = 0; i < 16; i++) {
+                particles.push(new JuiceParticle(fruit.x, fruit.y, fruit.innerColor));
+            }
+
+            vectorEffects.push(new VectorVisual(x1, y1, x2, y2, fruit.x, fruit.y, res, fruit.radius));
+
+            if (isCritical) {
+                floatingTexts.push(new FloatingText(fruit.x, fruit.y - 30, `정중앙 퍼펙트! +${earnedPoints}`, '#00f2fe'));
+            } else {
+                const bigPct = Math.round(50 + errorRatio * 45);
+                const smallPct = 100 - bigPct;
+                floatingTexts.push(new FloatingText(fruit.x, fruit.y - 30, `${bigPct}% : ${smallPct}% 분할 (+${earnedPoints})`, '#ffdd59'));
+            }
+
+            const signText = res.cross >= 0 ? '+ (중심이 칼날 오른쪽)' : '- (중심이 칼날 왼쪽)';
+            lastCalcEl.innerHTML = `
+                외적값: <span class="math-highlight">${Math.round(res.cross)}</span> <span style="font-size:12px;">${signText}</span><br>
+                중심 오차 거리(d): <span style="color:#ff6b81; font-weight:bold;">${res.perpDist.toFixed(1)}px</span> / 반지름 ${fruit.radius}px
+            `;
+        }
+
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function handleStart(e) {
+            if (!isPlaying) return;
+            // 우클릭(button === 2)은 수동 슬로우 모션으로 사용
+            if (e.button === 2) {
+                isManualSlow = true;
+                return;
+            }
+            isMouseDown = true;
+            slashPoints = [];
+            const pos = getMousePos(e);
+            slashPoints.push({ x: pos.x, y: pos.y, time: Date.now() });
+        }
+
+        function handleMove(e) {
+            if (!isPlaying || !isMouseDown) return;
+            const pos = getMousePos(e);
+            const now = Date.now();
+
+            if (slashPoints.length > 0) {
+                const prev = slashPoints[slashPoints.length - 1];
+                if (Math.hypot(pos.x - prev.x, pos.y - prev.y) >= 4) {
+                    for (let fruit of fruits) {
+                        if (!fruit.sliced) {
+                            const res = checkLineCircleCrossProduct(prev.x, prev.y, pos.x, pos.y, fruit.x, fruit.y, fruit.radius);
+                            if (res.hit) {
+                                sliceFruit(fruit, res, prev.x, prev.y, pos.x, pos.y);
+                            }
+                        }
+                    }
+                    slashPoints.push({ x: pos.x, y: pos.y, time: now });
+                }
+            }
+        }
+
+        function handleEnd(e) {
+            if (e && e.button === 2) {
+                isManualSlow = false;
+                return;
+            }
+            isMouseDown = false;
+        }
+
+        // 우클릭 메뉴 방지 및 수동 슬로우 연동
+        canvas.addEventListener('contextmenu', e => e.preventDefault());
+        canvas.addEventListener('mousedown', handleStart);
+        canvas.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleEnd);
+
+        // Spacebar 수동 슬로우 모션
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && isPlaying) {
+                e.preventDefault();
+                isManualSlow = true;
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') {
+                isManualSlow = false;
+            }
+        });
+
+        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); handleStart(e); }, { passive: false });
+        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); handleMove(e); }, { passive: false });
+        window.addEventListener('touchend', () => { isMouseDown = false; });
+
+        debugBtn.addEventListener('click', () => {
+            showDebug = !showDebug;
+            debugBtn.textContent = `벡터 시각화: ${showDebug ? 'ON' : 'OFF'}`;
+            debugBtn.classList.toggle('active', showDebug);
+        });
+
+        autoSlowBtn.addEventListener('click', () => {
+            autoSlowEnabled = !autoSlowEnabled;
+            autoSlowBtn.textContent = `절단 순간 자동 슬로우: ${autoSlowEnabled ? 'ON' : 'OFF'}`;
+            autoSlowBtn.classList.toggle('active', autoSlowEnabled);
+            if (!autoSlowEnabled) hitSlowTimer = 0;
+        });
+
+        function updateLivesUI() {
+            livesEl.textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, 3 - lives));
+        }
+
+        function gameOver() {
+            isPlaying = false;
+            isManualSlow = false;
+            hitSlowTimer = 0;
+            canvas.classList.remove('slow-active');
+            slowBadge.classList.remove('visible');
+            overlay.style.display = 'flex';
+            overlay.querySelector('h1').textContent = '게임 종료!';
+            overlay.querySelector('p').innerHTML = `최종 점수: <strong style="color:#ffd700; font-size:26px;">${score}점</strong><br><br>다시 도전하여 정중앙 퍼펙트 절단을 노려보세요!`;
+            startBtn.textContent = '다시 시작';
+        }
+
+        function resetGame() {
+            score = 0;
+            lives = 3;
+            hitSlowTimer = 0;
+            isManualSlow = false;
+            timeScale = 1.0;
+            fruits = [];
+            pieces = [];
+            particles = [];
+            slashPoints = [];
+            vectorEffects = [];
+            floatingTexts = [];
+            scoreEl.textContent = score;
+            updateLivesUI();
+            isPlaying = true;
+            overlay.style.display = 'none';
+            lastCalcEl.innerHTML = `과일을 베어 외적을 확인하세요!`;
+            requestAnimationFrame(gameLoop);
+        }
+
+        startBtn.addEventListener('click', resetGame);
+
+        function drawSlashTrail() {
+            const now = Date.now();
+            // 슬로우 모션 중에는 칼날 궤적도 조금 더 오래 남음
+            const trailDuration = timeScale < 0.5 ? 280 : 150;
+            slashPoints = slashPoints.filter(p => now - p.time < trailDuration);
+
+            if (slashPoints.length < 2) return;
+
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            for (let i = 1; i < slashPoints.length; i++) {
+                const p1 = slashPoints[i - 1];
+                const p2 = slashPoints[i];
+                const age = (now - p2.time) / trailDuration;
+                const width = (1 - age) * 9;
+
+                ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                ctx.strokeStyle = `rgba(0, 242, 254, ${1 - age})`;
+                ctx.lineWidth = width;
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                ctx.strokeStyle = `rgba(255, 255, 255, ${1 - age})`;
+                ctx.lineWidth = width * 0.4;
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function gameLoop() {
+            if (!isPlaying) return;
+
+            // 슬로우 모션 배속 계산 (부드러운 전환)
+            if (hitSlowTimer > 0) hitSlowTimer--;
+            const isSlow = isManualSlow || hitSlowTimer > 0;
+            const targetScale = isSlow ? 0.2 : 1.0;
+            timeScale += (targetScale - timeScale) * 0.25;
+
+            if (isSlow) {
+                canvas.classList.add('slow-active');
+                slowBadge.classList.add('visible');
+                slowBadge.textContent = isManualSlow ? '⏱️ 수동 슬로우 모션 (0.2x)' : '⏱️ 절단 순간 슬로우 모션 (0.2x)';
+            } else {
+                canvas.classList.remove('slow-active');
+                slowBadge.classList.remove('visible');
+            }
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 슬로우 모션 시 화면 가장자리 은은한 비네팅 효과
+            if (timeScale < 0.7) {
+                const grad = ctx.createRadialGradient(
+                    canvas.width / 2, canvas.height / 2, canvas.width * 0.3,
+                    canvas.width / 2, canvas.height / 2, canvas.width * 0.65
+                );
+                grad.addColorStop(0, 'rgba(0, 242, 254, 0)');
+                grad.addColorStop(1, `rgba(0, 242, 254, ${(1 - timeScale) * 0.14})`);
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            // 스폰 타이머도 timeScale에 비례하여 느려짐
+            spawnTimer += timeScale;
+            const spawnInterval = Math.max(45, 100 - Math.floor(score / 120) * 5);
+            if (spawnTimer >= spawnInterval) {
+                const count = Math.random() < 0.35 ? 2 : 1;
+                for (let i = 0; i < count; i++) {
+                    fruits.push(new Fruit());
+                }
+                spawnTimer = 0;
+            }
+
+            for (let i = fruits.length - 1; i >= 0; i--) {
+                const f = fruits[i];
+                f.update(timeScale);
+                f.draw();
+
+                if (f.sliced) {
+                    fruits.splice(i, 1);
+                } else if (f.y > canvas.height + f.radius + 20 && f.vy > 0) {
+                    fruits.splice(i, 1);
+                    lives--;
+                    updateLivesUI();
+                    if (lives <= 0) {
+                        gameOver();
+                        return;
+                    }
+                }
+            }
+
+            for (let i = pieces.length - 1; i >= 0; i--) {
+                pieces[i].update(timeScale);
+                pieces[i].draw();
+                if (pieces[i].alpha <= 0 || pieces[i].y > canvas.height + 120) {
+                    pieces.splice(i, 1);
+                }
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update(timeScale);
+                particles[i].draw();
+                if (particles[i].alpha <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            for (let i = vectorEffects.length - 1; i >= 0; i--) {
+                vectorEffects[i].update(timeScale);
+                vectorEffects[i].draw();
+                if (vectorEffects[i].life <= 0) {
+                    vectorEffects.splice(i, 1);
+                }
+            }
+
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                floatingTexts[i].update(timeScale);
+                floatingTexts[i].draw();
+                if (floatingTexts[i].life <= 0) {
+                    floatingTexts.splice(i, 1);
+                }
+            }
+
+            drawSlashTrail();
+
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>

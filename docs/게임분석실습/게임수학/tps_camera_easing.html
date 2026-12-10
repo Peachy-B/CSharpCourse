@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TPS 카메라 시점 전환 시뮬레이터 (Easing)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  body {
+    background: #0d1117;
+    color: #e6edf3;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+  #canvas-container {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at center, #1b2430 0%, #090c10 100%);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  /* 조준경 오버레이 */
+  #scope-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(circle at center, transparent 22%, rgba(0, 0, 0, 0.94) 24.5%, #000 50%);
+  }
+  #scope-reticle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44vmin;
+    height: 44vmin;
+    transform: translate(-50%, -50%);
+    border: 2px solid rgba(0, 255, 170, 0.5);
+    border-radius: 50%;
+  }
+  #scope-reticle::before, #scope-reticle::after {
+    content: '';
+    position: absolute;
+    background: rgba(0, 255, 170, 0.7);
+  }
+  #scope-reticle::before {
+    top: 50%; left: 0; right: 0; height: 1px; transform: translateY(-50%);
+  }
+  #scope-reticle::after {
+    left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-50%);
+  }
+  /* 일반 조준점 (TPS / 견착) */
+  #crosshair {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    transition: opacity 0.15s;
+  }
+  .ch-dot {
+    width: 4px; height: 4px; background: #00ffaa; border-radius: 50%;
+    position: absolute; top: -2px; left: -2px;
+  }
+  .ch-line {
+    position: absolute; background: rgba(255, 255, 255, 0.85);
+  }
+  #ch-top { width: 2px; height: 10px; left: -1px; top: -18px; }
+  #ch-bot { width: 2px; height: 10px; left: -1px; top: 8px; }
+  #ch-left { width: 10px; height: 2px; top: -1px; left: -18px; }
+  #ch-right { width: 10px; height: 2px; top: -1px; left: 8px; }
+
+  /* 상단 HUD */
+  #hud-top {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    background: rgba(13, 17, 23, 0.8);
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 13px;
+    line-height: 1.6;
+    backdrop-filter: blur(4px);
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: bold;
+    background: #1f6feb;
+    color: #fff;
+    margin-left: 6px;
+  }
+
+  /* 하단 컨트롤 패널 */
+  #controls {
+    background: #161b22;
+    border-top: 1px solid #30363d;
+    padding: 14px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .control-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  button {
+    background: #21262d;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    transition: all 0.15s;
+  }
+  button:hover { background: #30363d; }
+  button.active {
+    background: #238636;
+    color: #fff;
+    border-color: #2ea043;
+  }
+  select, input[type="range"] {
+    background: #0d1117;
+    color: #e6edf3;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  label { font-size: 13px; color: #8b949e; }
+</style>
+</head>
+<body>
+
+<div id="canvas-container">
+  <canvas id="scene"></canvas>
+  <div id="scope-overlay">
+    <div id="scope-reticle"></div>
+  </div>
+  <div id="crosshair">
+    <div class="ch-dot"></div>
+    <div class="ch-line" id="ch-top"></div>
+    <div class="ch-line" id="ch-bot"></div>
+    <div class="ch-line" id="ch-left"></div>
+    <div class="ch-line" id="ch-right"></div>
+  </div>
+  <div id="hud-top">
+    <div>현재 시점: <span id="mode-label" class="badge">TPS 기본 시점 (1번)</span></div>
+    <div>FOV: <span id="fov-val">75.0</span>° | 우측 오프셋: <span id="offset-val">0.60</span>m | 전환 진행률: <span id="prog-val">100</span>%</div>
+    <div style="color:#8b949e; font-size:12px; margin-top:4px;">단축키: [1] 기본 TPS &nbsp;|&nbsp; [2] 견착 (OTS) &nbsp;|&nbsp; [3] 조준경 (Scope) &nbsp;|&nbsp; 마우스 이동: 시선 회전</div>
+  </div>
+</div>
+
+<div id="controls">
+  <div class="control-group">
+    <button id="btn-tps" class="active" onclick="setCameraMode('tps')">1. 기본 TPS</button>
+    <button id="btn-shoulder" onclick="setCameraMode('shoulder')">2. 견착 (OTS)</button>
+    <button id="btn-scope" onclick="setCameraMode('scope')">3. 조준경 (Scope)</button>
+  </div>
+
+  <div class="control-group">
+    <label for="easing-select">이징 함수 (Easing):</label>
+    <select id="easing-select">
+      <option value="easeOutCubic">easeOutCubic (빠른 반응, 부드러운 감속)</option>
+      <option value="easeInOutCubic">easeInOutCubic (부드러운 가속 및 감속)</option>
+      <option value="easeOutExpo">easeOutExpo (즉각적인 스냅감)</option>
+      <option value="easeOutBack">easeOutBack (약간의 반동/오버슈트)</option>
+      <option value="linear">linear (등속 직선)</option>
+    </select>
+  </div>
+
+  <div class="control-group">
+    <label for="duration-range">전환 시간: <span id="dur-text">0.35</span>초</label>
+    <input type="range" id="duration-range" min="0.1" max="1.5" step="0.05" value="0.35">
+  </div>
+</div>
+
+<script>
+// 1. 이징 함수 라이브러리
+const Easing = {
+  linear: t => t,
+  easeOutCubic: t => 1 - Math.pow(1 - t, 3),
+  easeInOutCubic: t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2,
+  easeOutExpo: t => t === 1 ? 1 : 1 - Math.pow(2, -10 * t),
+  easeOutBack: t => {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
+};
+
+// 2. 시점별 카메라 프리셋 정의
+// offsetX: 캐릭터 기준 좌우 오프셋, offsetY: 높이, offsetZ: 후방 거리, fov: 시야각, scopeAlpha: 조준경 UI 투명도, charAlpha: 캐릭터 투명도
+const CameraPresets = {
+  tps: {
+    name: 'TPS 기본 시점 (1번)',
+    offsetX: 0.6,
+    offsetY: 1.7,
+    offsetZ: 4.2,
+    fov: 75,
+    scopeAlpha: 0,
+    charAlpha: 1.0,
+    spread: 14
+  },
+  shoulder: {
+    name: '견착 시점 - OTS (2번)',
+    offsetX: 0.85,
+    offsetY: 1.62,
+    offsetZ: 1.85,
+    fov: 52,
+    scopeAlpha: 0,
+    charAlpha: 1.0,
+    spread: 5
+  },
+  scope: {
+    name: '조준경 시점 - Scope (3번)',
+    offsetX: 0.0,
+    offsetY: 1.65,
+    offsetZ: 0.15,
+    fov: 22,
+    scopeAlpha: 1.0,
+    charAlpha: 0.0,
+    spread: 0
+  }
+};
+
+// 3. 상태 변수
+let currentState = { ...CameraPresets.tps };
+let startState = { ...CameraPresets.tps };
+let targetState = { ...CameraPresets.tps };
+let transitionProgress = 1.0;
+let transitionDuration = 0.35;
+let selectedEasing = 'easeOutCubic';
+let lookYaw = 0;
+let lookPitch = 0;
+
+// UI 요소
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const scopeOverlay = document.getElementById('scope-overlay');
+const crosshair = document.getElementById('crosshair');
+const modeLabel = document.getElementById('mode-label');
+const fovVal = document.getElementById('fov-val');
+const offsetVal = document.getElementById('offset-val');
+const progVal = document.getElementById('prog-val');
+const durRange = document.getElementById('duration-range');
+const durText = document.getElementById('dur-text');
+const easingSelect = document.getElementById('easing-select');
+
+durRange.addEventListener('input', e => {
+  transitionDuration = parseFloat(e.target.value);
+  durText.textContent = transitionDuration.toFixed(2);
+});
+easingSelect.addEventListener('change', e => {
+  selectedEasing = e.target.value;
+});
+
+window.addEventListener('mousemove', e => {
+  const nx = (e.clientX / window.innerWidth) * 2 - 1;
+  const ny = (e.clientY / window.innerHeight) * 2 - 1;
+  lookYaw = nx * 0.35;
+  lookPitch = ny * 0.2;
+});
+
+window.addEventListener('keydown', e => {
+  if (e.key === '1') setCameraMode('tps');
+  if (e.key === '2') setCameraMode('shoulder');
+  if (e.key === '3') setCameraMode('scope');
+});
+
+function setCameraMode(mode) {
+  startState = { ...currentState };
+  targetState = { ...CameraPresets[mode] };
+  transitionProgress = 0.0;
+
+  document.querySelectorAll('#controls button').forEach(b => b.classList.remove('active'));
+  document.getElementById('btn-' + mode).classList.add('active');
+  modeLabel.textContent = CameraPresets[mode].name;
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+// 4. 간이 3D 투영 엔진 (외부 라이브러리 없이 순수 Canvas 3D 투영 구현)
+function project3D(x, y, z, cam, width, height) {
+  // 카메라 기준 상대 좌표
+  let dx = x - cam.x;
+  let dy = y - cam.y;
+  let dz = z - cam.z;
+
+  // Yaw 회전 (Y축)
+  const cosY = Math.cos(-lookYaw);
+  const sinY = Math.sin(-lookYaw);
+  let rx = dx * cosY - dz * sinY;
+  let rz = dx * sinY + dz * cosY;
+
+  // Pitch 회전 (X축)
+  const cosP = Math.cos(-lookPitch);
+  const sinP = Math.sin(-lookPitch);
+  let ry = dy * cosP - rz * sinP;
+  let fz = dy * sinP + rz * cosP;
+
+  if (fz <= 0.1) return null; // 카메라 뒤편 클리핑
+
+  const fovRad = (cam.fov * Math.PI) / 180;
+  const focalLength = (height / 2) / Math.tan(fovRad / 2);
+
+  const screenX = width / 2 + (rx * focalLength) / fz;
+  const screenY = height / 2 - (ry * focalLength) / fz;
+  const scale = focalLength / fz;
+
+  return { x: screenX, y: screenY, scale, depth: fz };
+}
+
+// 3D 박스 와이어프레임/면 그리기 유틸리티
+function drawBox(cx, cy, cz, w, h, d, color, cam, width, height, alpha = 1) {
+  if (alpha <= 0.01) return;
+  const hw = w / 2, hh = h / 2, hd = d / 2;
+  const vertices = [
+    [cx - hw, cy - hh, cz - hd], [cx + hw, cy - hh, cz - hd],
+    [cx + hw, cy + hh, cz - hd], [cx - hw, cy + hh, cz - hd],
+    [cx - hw, cy - hh, cz + hd], [cx + hw, cy - hh, cz + hd],
+    [cx + hw, cy + hh, cz + hd], [cx - hw, cy + hh, cz + hd]
+  ];
+  const proj = vertices.map(v => project3D(v[0], v[1], v[2], cam, width, height));
+  if (proj.some(p => p === null)) return;
+
+  const edges = [
+    [0,1],[1,2],[2,3],[3,0],
+    [4,5],[5,6],[6,7],[7,4],
+    [0,4],[1,5],[2,6],[3,7]
+  ];
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for (const [i, j] of edges) {
+    ctx.moveTo(proj[i].x, proj[i].y);
+    ctx.lineTo(proj[j].x, proj[j].y);
+  }
+  ctx.stroke();
+
+  // 앞면 반투명 채우기
+  ctx.fillStyle = color;
+  ctx.globalAlpha = alpha * 0.18;
+  ctx.beginPath();
+  ctx.moveTo(proj[0].x, proj[0].y);
+  ctx.lineTo(proj[1].x, proj[1].y);
+  ctx.lineTo(proj[2].x, proj[2].y);
+  ctx.lineTo(proj[3].x, proj[3].y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// 5. 메인 애니메이션 루프
+let lastTime = performance.now();
+function animate(now) {
+  const dt = (now - lastTime) / 1000;
+  lastTime = now;
+
+  if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) {
+    canvas.width = canvas.clientWidth;
+    canvas.height = canvas.clientHeight;
+  }
+  const w = canvas.width;
+  const h = canvas.height;
+
+  // 보간 업데이트
+  if (transitionProgress < 1.0) {
+    transitionProgress = Math.min(1.0, transitionProgress + dt / transitionDuration);
+    const easeFn = Easing[selectedEasing] || Easing.easeOutCubic;
+    const t = easeFn(transitionProgress);
+
+    currentState.offsetX = lerp(startState.offsetX, targetState.offsetX, t);
+    currentState.offsetY = lerp(startState.offsetY, targetState.offsetY, t);
+    currentState.offsetZ = lerp(startState.offsetZ, targetState.offsetZ, t);
+    currentState.fov = lerp(startState.fov, targetState.fov, t);
+    currentState.scopeAlpha = lerp(startState.scopeAlpha, targetState.scopeAlpha, t);
+    currentState.charAlpha = lerp(startState.charAlpha, targetState.charAlpha, t);
+    currentState.spread = lerp(startState.spread, targetState.spread, t);
+  }
+
+  // UI 반영
+  scopeOverlay.style.opacity = Math.max(0, Math.min(1, currentState.scopeAlpha));
+  crosshair.style.opacity = currentState.scopeAlpha > 0.6 ? 0 : 1;
+  const sp = currentState.spread;
+  document.getElementById('ch-top').style.top = (-8 - sp) + 'px';
+  document.getElementById('ch-bot').style.top = (sp) + 'px';
+  document.getElementById('ch-left').style.left = (-8 - sp) + 'px';
+  document.getElementById('ch-right').style.left = (sp) + 'px';
+
+  fovVal.textContent = currentState.fov.toFixed(1);
+  offsetVal.textContent = currentState.offsetX.toFixed(2);
+  progVal.textContent = Math.round(transitionProgress * 100);
+
+  // 화면 클리어
+  ctx.clearRect(0, 0, w, h);
+
+  // 플레이어 위치 (원점 기준)
+  const playerPos = { x: 0, y: 0, z: 0 };
+  // 카메라 월드 좌표 계산
+  const cam = {
+    x: playerPos.x + currentState.offsetX,
+    y: playerPos.y + currentState.offsetY,
+    z: playerPos.z - currentState.offsetZ,
+    fov: currentState.fov
+  };
+
+  // 바닥 그리드 그리기
+  ctx.strokeStyle = 'rgba(48, 54, 61, 0.5)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let gx = -12; gx <= 12; gx += 2) {
+    const p1 = project3D(gx, 0, -5, cam, w, h);
+    const p2 = project3D(gx, 0, 35, cam, w, h);
+    if (p1 && p2) { ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); }
+  }
+  for (let gz = -4; gz <= 35; gz += 2) {
+    const p1 = project3D(-12, 0, gz, cam, w, h);
+    const p2 = project3D(12, 0, gz, cam, w, h);
+    if (p1 && p2) { ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); }
+  }
+  ctx.stroke();
+
+  // 원거리 사격 표적들 배치
+  const targets = [
+    { x: 0, y: 1.5, z: 18, color: '#ff5555' },
+    { x: -3.5, y: 1.5, z: 24, color: '#ffb86c' },
+    { x: 4.0, y: 1.8, z: 30, color: '#bd93f9' }
+  ];
+  for (const tg of targets) {
+    drawBox(tg.x, tg.y, tg.z, 1.2, 2.2, 0.4, tg.color, cam, w, h, 0.9);
+    // 표적 중앙 과녁 포인트
+    const center = project3D(tg.x, tg.y + 0.3, tg.z - 0.21, cam, w, h);
+    if (center) {
+      ctx.fillStyle = '#ff5555';
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, Math.max(2, 4 * (center.scale / 30)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 플레이어 캐릭터 (조준경 시점에서는 투명화)
+  const ca = Math.max(0, Math.min(1, currentState.charAlpha));
+  if (ca > 0.02) {
+    // 몸통
+    drawBox(0, 1.05, 0, 0.55, 0.85, 0.3, '#58a6ff', cam, w, h, ca);
+    // 머리
+    drawBox(0, 1.68, 0, 0.32, 0.32, 0.32, '#79c0ff', cam, w, h, ca);
+    // 총기 (오른쪽 어깨 견착 위치)
+    drawBox(0.32, 1.42, 0.35, 0.1, 0.14, 0.85, '#00ffaa', cam, w, h, ca);
+  }
+
+  requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

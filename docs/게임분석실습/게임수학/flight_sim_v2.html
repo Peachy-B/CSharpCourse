@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>3D 전투기 시뮬레이터 v2 - 근접 도그파이트 & 3D 미사일 경보</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #050a14; font-family: 'Malgun Gothic', sans-serif; user-select: none; }
+        #hud {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; color: #00ff66; text-shadow: 0 0 5px #00ff66;
+        }
+        #crosshair {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 44px; height: 44px; border: 2px solid rgba(0, 255, 102, 0.7);
+            border-radius: 50%;
+        }
+        #crosshair::after {
+            content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 4px; height: 4px; background: #00ff66; border-radius: 50%;
+        }
+        #status {
+            position: absolute; top: 20px; left: 20px; font-size: 16px; line-height: 1.6;
+            background: rgba(0, 20, 10, 0.55); padding: 15px; border: 1px solid #00ff66;
+        }
+        #controls {
+            position: absolute; bottom: 20px; left: 20px; font-size: 14px; line-height: 1.5;
+            background: rgba(0, 20, 10, 0.55); padding: 12px; border: 1px solid #00ff66;
+        }
+        .lock-box {
+            position: absolute; width: 52px; height: 52px; border: 2px solid #ff3333;
+            transform: translate(-50%, -50%); box-shadow: 0 0 8px #ff3333;
+            display: none; pointer-events: none;
+        }
+        .lock-box::before {
+            content: 'LOCK'; position: absolute; top: -18px; left: 0;
+            color: #ff3333; font-size: 11px; font-weight: bold;
+        }
+        #warning {
+            position: absolute; top: 18%; left: 50%; transform: translate(-50%, -50%);
+            color: #ff3333; font-size: 26px; font-weight: bold; text-shadow: 0 0 10px #ff0000;
+            display: none; animation: blink 0.35s infinite;
+        }
+        @keyframes blink { 50% { opacity: 0; } }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <div id="crosshair"></div>
+        <div id="warning">⚠️ MISSILE INCOMING! PRESS [F] FLARE ⚠️</div>
+        <div id="status">
+            <div>SPEED: <span id="spd">600</span> KTS</div>
+            <div>LOCKED TARGETS: <span id="lock-cnt">0</span> / 6</div>
+            <div>ACTIVE ENEMIES: <span id="enemy-cnt">12</span></div>
+            <div>FLARES: <span id="flare-cnt">15</span></div>
+            <div>SCORE: <span id="score">0</span></div>
+        </div>
+        <div id="controls">
+            <b>[조작법]</b><br>
+            W / S : 기수 하강 / 상승 (Pitch)<br>
+            A / D : 좌 / 우 회전 (Roll & Turn)<br>
+            Q / E : 좌 / 우 방향타 (Yaw)<br>
+            SPACE : 다중 록온 베지어 미사일 발사 (최대 6발)<br>
+            SHIFT : 고속 회전 회피 기동 (Aileron Roll)<br>
+            F : 플레어 투하 (적 미사일 교란)
+        </div>
+        <div id="lock-container"></div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        });
+
+        // 3D Vector & Quaternion Math
+        class Vec3 {
+            constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+            clone() { return new Vec3(this.x, this.y, this.z); }
+            add(v) { this.x += v.x; this.y += v.y; this.z += v.z; return this; }
+            sub(v) { this.x -= v.x; this.y -= v.y; this.z -= v.z; return this; }
+            scale(s) { this.x *= s; this.y *= s; this.z *= s; return this; }
+            length() { return Math.hypot(this.x, this.y, this.z); }
+            normalize() { const l = this.length(); if (l > 0) this.scale(1 / l); return this; }
+            dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
+            cross(v) {
+                return new Vec3(
+                    this.y * v.z - this.z * v.y,
+                    this.z * v.x - this.x * v.z,
+                    this.x * v.y - this.y * v.x
+                );
+            }
+            distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); }
+            applyQuat(q) {
+                const x = this.x, y = this.y, z = this.z;
+                const qx = q.x, qy = q.y, qz = q.z, qw = q.w;
+                const ix = qw * x + qy * z - qz * y;
+                const iy = qw * y + qz * x - qx * z;
+                const iz = qw * z + qx * y - qy * x;
+                const iw = -qx * x - qy * y - qz * z;
+                this.x = ix * qw + iw * -qx + iy * -qz - iz * -qy;
+                this.y = iy * qw + iw * -qy + iz * -qx - ix * -qz;
+                this.z = iz * qw + iw * -qz + ix * -qy - iy * -qx;
+                return this;
+            }
+        }
+
+        class Quat {
+            constructor(x = 0, y = 0, z = 0, w = 1) { this.x = x; this.y = y; this.z = z; this.w = w; }
+            clone() { return new Quat(this.x, this.y, this.z, this.w); }
+            multiply(q) {
+                const ax = this.x, ay = this.y, az = this.z, aw = this.w;
+                const bx = q.x, by = q.y, bz = q.z, bw = q.w;
+                this.x = ax * bw + aw * bx + ay * bz - az * by;
+                this.y = ay * bw + aw * by + az * bx - ax * bz;
+                this.z = az * bw + aw * bz + ax * by - ay * bx;
+                this.w = aw * bw - ax * bx - ay * by - az * bz;
+                return this;
+            }
+            rotateAxis(axis, angle) {
+                const half = angle * 0.5;
+                const s = Math.sin(half);
+                const q = new Quat(axis.x * s, axis.y * s, axis.z * s, Math.cos(half));
+                this.multiply(q);
+                return this;
+            }
+            slerp(qb, t) {
+                let cosHalfTheta = this.w * qb.w + this.x * qb.x + this.y * qb.y + this.z * qb.z;
+                if (cosHalfTheta < 0) {
+                    qb = new Quat(-qb.x, -qb.y, -qb.z, -qb.w);
+                    cosHalfTheta = -cosHalfTheta;
+                }
+                if (cosHalfTheta >= 1.0) return this;
+                const halfTheta = Math.acos(cosHalfTheta);
+                const sinHalfTheta = Math.sqrt(1.0 - cosHalfTheta * cosHalfTheta);
+                if (Math.abs(sinHalfTheta) < 0.001) {
+                    this.w = 0.5 * (this.w + qb.w);
+                    this.x = 0.5 * (this.x + qb.x);
+                    this.y = 0.5 * (this.y + qb.y);
+                    this.z = 0.5 * (this.z + qb.z);
+                    return this;
+                }
+                const ratioA = Math.sin((1 - t) * halfTheta) / sinHalfTheta;
+                const ratioB = Math.sin(t * halfTheta) / sinHalfTheta;
+                this.w = this.w * ratioA + qb.w * ratioB;
+                this.x = this.x * ratioA + qb.x * ratioB;
+                this.y = this.y * ratioA + qb.y * ratioB;
+                this.z = this.z * ratioA + qb.z * ratioB;
+                return this;
+            }
+        }
+
+        // Camera & Projection
+        const camera = {
+            pos: new Vec3(0, 6, 22),
+            quat: new Quat(),
+            fov: 650
+        };
+
+        function project(worldPos) {
+            const rel = worldPos.clone().sub(camera.pos);
+            const invQuat = new Quat(-camera.quat.x, -camera.quat.y, -camera.quat.z, camera.quat.w);
+            rel.applyQuat(invQuat);
+            if (rel.z >= -0.5) return null;
+            const scale = camera.fov / -rel.z;
+            return {
+                x: width * 0.5 + rel.x * scale,
+                y: height * 0.5 - rel.y * scale,
+                scale: scale,
+                depth: -rel.z
+            };
+        }
+
+        // Player & Game State
+        const player = {
+            pos: new Vec3(0, 0, 0),
+            quat: new Quat(),
+            speed: 2.0
+        };
+
+        const keys = {};
+        let score = 0;
+        let flares = 15;
+        let isRolling = false;
+        let rollProgress = 0;
+        let rollDirection = 1;
+
+        const MAX_ENEMIES = 12;
+        const MAX_LOCKS = 6;
+        const enemies = [];
+        const missiles = [];
+        const enemyMissiles = [];
+        const flareParticles = [];
+        const trails = [];
+        const explosions = [];
+        let lockedTargets = [];
+
+        const lockBoxes = [];
+        const lockContainer = document.getElementById('lock-container');
+        for (let i = 0; i < MAX_LOCKS; i++) {
+            const box = document.createElement('div');
+            box.className = 'lock-box';
+            lockContainer.appendChild(box);
+            lockBoxes.push(box);
+        }
+
+        // 플레이어 주변(전방 및 측면)에 적 스폰
+        function spawnEnemy() {
+            const forward = new Vec3(0, 0, -1).applyQuat(player.quat);
+            const right = new Vec3(1, 0, 0).applyQuat(player.quat);
+            const up = new Vec3(0, 1, 0).applyQuat(player.quat);
+
+            const pos = player.pos.clone()
+                .add(forward.scale(260 + Math.random() * 240))
+                .add(right.scale((Math.random() - 0.5) * 320))
+                .add(up.scale((Math.random() - 0.5) * 160));
+
+            const quat = player.quat.clone().rotateAxis(new Vec3(0, 1, 0), (Math.random() - 0.5) * Math.PI);
+            enemies.push({
+                pos,
+                quat,
+                speed: 1.35 + Math.random() * 0.4,
+                orbitSign: Math.random() < 0.5 ? 1 : -1,
+                shootTimer: 220 + Math.random() * 220
+            });
+        }
+
+        for (let i = 0; i < MAX_ENEMIES; i++) spawnEnemy();
+
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'Space' && lockedTargets.length > 0) {
+                fireBezierMissiles();
+            }
+            if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !isRolling) {
+                isRolling = true;
+                rollProgress = 0;
+                rollDirection = keys['KeyD'] ? -1 : 1;
+            }
+            if (e.code === 'KeyF' && flares > 0) {
+                deployFlares();
+            }
+        });
+        window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+        function fireBezierMissiles() {
+            lockedTargets.forEach((target, idx) => {
+                const offset = new Vec3((idx % 2 === 0 ? -3.5 : 3.5), -0.5, 0).applyQuat(player.quat);
+                const startPos = player.pos.clone().add(offset);
+
+                const spreadAngle = (idx - (lockedTargets.length - 1) / 2) * 0.85;
+                const control1 = new Vec3(
+                    Math.sin(spreadAngle) * 85,
+                    20 + Math.random() * 30,
+                    -65
+                ).applyQuat(player.quat).add(startPos);
+
+                const control2 = target.pos.clone().add(new Vec3(
+                    (Math.random() - 0.5) * 60,
+                    40,
+                    (Math.random() - 0.5) * 60
+                ));
+
+                missiles.push({
+                    pos: startPos.clone(),
+                    prevPos: startPos.clone(),
+                    target: target,
+                    p0: startPos,
+                    p1: control1,
+                    p2: control2,
+                    t: 0,
+                    speed: 0.022
+                });
+            });
+        }
+
+        function getCubicBezierPoint(t, p0, p1, p2, p3) {
+            const u = 1 - t;
+            const tt = t * t;
+            const uu = u * u;
+            const uuu = uu * u;
+            const ttt = tt * t;
+            return new Vec3(
+                p0.x * uuu + 3 * p1.x * uu * t + 3 * p2.x * u * tt + p3.x * ttt,
+                p0.y * uuu + 3 * p1.y * uu * t + 3 * p2.y * u * tt + p3.y * ttt,
+                p0.z * uuu + 3 * p1.z * uu * t + 3 * p2.z * u * tt + p3.z * ttt
+            );
+        }
+
+        function deployFlares() {
+            flares--;
+            document.getElementById('flare-cnt').innerText = flares;
+            for (let i = 0; i < 12; i++) {
+                const vel = new Vec3(
+                    (Math.random() - 0.5) * 2.2,
+                    -0.6 - Math.random() * 0.6,
+                    (Math.random() - 0.5) * 2.2
+                );
+                flareParticles.push({ pos: player.pos.clone(), vel, life: 120 });
+            }
+            enemyMissiles.forEach(em => {
+                em.confused = true;
+                em.randomDir = new Vec3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+            });
+        }
+
+        function spawnTrail(pos, color, size = 2.5) {
+            trails.push({ pos: pos.clone(), color, size, life: 25, maxLife: 25 });
+        }
+
+        function spawnExplosion(pos) {
+            for (let i = 0; i < 18; i++) {
+                const vel = new Vec3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().scale(2 + Math.random() * 3);
+                explosions.push({ pos: pos.clone(), vel, life: 30, maxLife: 30 });
+            }
+        }
+
+        // 적기가 플레이어 주위를 배회(선회)하도록 유도하는 스티어링 함수
+        function steerEnemyAroundPlayer(enemy) {
+            const toPlayer = player.pos.clone().sub(enemy.pos);
+            const dist = toPlayer.length();
+            const dirToPlayer = toPlayer.clone().normalize();
+
+            const eForward = new Vec3(0, 0, -1).applyQuat(enemy.quat);
+            const eRight = new Vec3(1, 0, 0).applyQuat(enemy.quat);
+            const eUp = new Vec3(0, 1, 0).applyQuat(enemy.quat);
+
+            // 거리에 따른 목표 방향 설정:
+            // 1) 너무 멀어지면(> 360) 플레이어 방향으로 선회하여 복귀
+            // 2) 적정 교전 거리(160~360)에서는 플레이어 주위를 둥글게 선회(Orbit)
+            // 3) 너무 가까우면(< 160) 측면으로 살짝 빠져나가며 재진입 각도 확보
+            let desiredDir;
+            if (dist > 360) {
+                desiredDir = dirToPlayer;
+            } else if (dist < 160) {
+                desiredDir = dirToPlayer.clone().scale(-0.6).add(eRight.clone().scale(enemy.orbitSign * 0.8)).normalize();
+            } else {
+                // 플레이어 주위를 공전하는 접선 방향 + 약간의 구심력
+                const tangent = dirToPlayer.cross(new Vec3(0, 1, 0)).normalize().scale(enemy.orbitSign);
+                desiredDir = tangent.scale(0.85).add(dirToPlayer.scale(0.25)).normalize();
+            }
+
+            // 로컬 축 기준 좌우(Yaw) 및 상하(Pitch) 회전각 계산
+            const yawDot = eRight.dot(desiredDir);
+            const pitchDot = eUp.dot(desiredDir);
+
+            const maxTurn = 0.035;
+            enemy.quat.rotateAxis(new Vec3(0, 1, 0), Math.max(-maxTurn, Math.min(maxTurn, -yawDot * 0.06)));
+            enemy.quat.rotateAxis(new Vec3(1, 0, 0), Math.max(-maxTurn, Math.min(maxTurn, pitchDot * 0.06)));
+
+            // 거리에 따른 속도 조절 (멀어지면 가속, 가까우면 감속)
+            const targetSpeed = dist > 380 ? 2.1 : (dist < 180 ? 1.3 : enemy.speed);
+            const moveForward = new Vec3(0, 0, -1).applyQuat(enemy.quat);
+            enemy.pos.add(moveForward.scale(targetSpeed));
+        }
+
+        // 3D 화살표로 날아오는 적 미사일 방향 표시
+        function drawMissileThreatIndicators() {
+            const invPlayerQuat = new Quat(-player.quat.x, -player.quat.y, -player.quat.z, player.quat.w);
+
+            enemyMissiles.forEach(em => {
+                if (em.confused) return;
+                const dist = em.pos.distanceTo(player.pos);
+                if (dist > 450) return;
+
+                // 플레이어 기체 로컬 좌표계 기준 미사일 방향 벡터 (x: 우측, y: 상단, z: 후방)
+                const relLocal = em.pos.clone().sub(player.pos).applyQuat(invPlayerQuat).normalize();
+
+                // 화면 상의 2D 방향 각도 계산 (x: 우측, -y: 화면 위쪽)
+                // 뒤쪽(z > 0)에서 오더라도 화면 테두리 방향에 직관적으로 투영
+                let dirX = relLocal.x;
+                let dirY = -relLocal.y;
+                const mag = Math.hypot(dirX, dirY);
+                if (mag < 0.05) {
+                    dirX = 0;
+                    dirY = 1; // 정후방에서 올 경우 하단 화살표 표시
+                } else {
+                    dirX /= mag;
+                    dirY /= mag;
+                }
+
+                const angle = Math.atan2(dirY, dirX);
+                const radius = Math.min(width, height) * 0.34;
+                const cx = width * 0.5 + Math.cos(angle) * radius;
+                const cy = height * 0.5 + Math.sin(angle) * radius;
+
+                // 거리에 따른 긴급도 (가까울수록 크고 빠르게 점멸)
+                const urgency = Math.max(0, Math.min(1, 1 - dist / 450));
+                const pulse = 1 + Math.sin(Date.now() * (0.015 + urgency * 0.02)) * 0.2;
+                const arrowSize = (16 + urgency * 12) * pulse;
+
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(angle);
+
+                // 입체감 있는 3D 스타일 이중 화살표 (Chevron Arrow)
+                ctx.beginPath();
+                ctx.moveTo(arrowSize, 0);
+                ctx.lineTo(-arrowSize * 0.7, -arrowSize * 0.65);
+                ctx.lineTo(-arrowSize * 0.3, 0);
+                ctx.lineTo(-arrowSize * 0.7, arrowSize * 0.65);
+                ctx.closePath();
+
+                ctx.fillStyle = urgency > 0.6 ? 'rgba(255, 30, 30, 0.92)' : 'rgba(255, 140, 0, 0.85)';
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                // 전방/후방 구분 보조 링 표시 (후방 접근 시 뒤쪽 꺾쇠 추가)
+                if (relLocal.z > 0.2) {
+                    ctx.beginPath();
+                    ctx.moveTo(-arrowSize * 0.6, -arrowSize * 0.5);
+                    ctx.lineTo(-arrowSize * 1.1, 0);
+                    ctx.lineTo(-arrowSize * 0.6, arrowSize * 0.5);
+                    ctx.strokeStyle = '#ff3333';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+
+                // 거리 텍스트 표시
+                ctx.fillStyle = '#ff5555';
+                ctx.font = 'bold 12px Malgun Gothic, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`${Math.round(dist)}m`, cx, cy + arrowSize + 14);
+            });
+        }
+
+        // 3D Jet Renderer
+        function drawJet(pos, quat, primaryColor, accentColor) {
+            const verts = [
+                new Vec3(0, 0, -6.5),
+                new Vec3(-6.5, 0, 1.5),
+                new Vec3(6.5, 0, 1.5),
+                new Vec3(0, 0, 4.5),
+                new Vec3(0, 2.5, 4.0),
+                new Vec3(-1.8, -0.5, 2.0),
+                new Vec3(1.8, -0.5, 2.0)
+            ];
+
+            const proj = verts.map(v => project(v.clone().applyQuat(quat).add(pos)));
+            if (proj.some(p => p === null)) return;
+
+            ctx.lineWidth = 1.5;
+            const faces = [
+                { idx: [0, 1, 3], fill: primaryColor },
+                { idx: [0, 2, 3], fill: primaryColor },
+                { idx: [0, 5, 6], fill: accentColor },
+                { idx: [3, 4, 0], fill: accentColor }
+            ];
+
+            faces.forEach(f => {
+                ctx.beginPath();
+                ctx.moveTo(proj[f.idx[0]].x, proj[f.idx[0]].y);
+                ctx.lineTo(proj[f.idx[1]].x, proj[f.idx[1]].y);
+                ctx.lineTo(proj[f.idx[2]].x, proj[f.idx[2]].y);
+                ctx.closePath();
+                ctx.fillStyle = f.fill;
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+            });
+
+            const tailProj = proj[3];
+            ctx.beginPath();
+            ctx.arc(tailProj.x, tailProj.y, Math.max(2, 1.2 * tailProj.scale), 0, Math.PI * 2);
+            ctx.fillStyle = '#ffaa00';
+            ctx.fill();
+        }
+
+        function drawGroundGrid() {
+            const gridY = -220;
+            const step = 150;
+            const range = 1500;
+            const baseX = Math.floor(player.pos.x / step) * step;
+            const baseZ = Math.floor(player.pos.z / step) * step;
+
+            ctx.strokeStyle = 'rgba(0, 255, 102, 0.16)';
+            ctx.lineWidth = 1;
+
+            for (let x = baseX - range; x <= baseX + range; x += step) {
+                const p1 = project(new Vec3(x, gridY, baseZ - range));
+                const p2 = project(new Vec3(x, gridY, baseZ + range));
+                if (p1 && p2) {
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.stroke();
+                }
+            }
+            for (let z = baseZ - range; z <= baseZ + range; z += step) {
+                const p1 = project(new Vec3(baseX - range, gridY, z));
+                const p2 = project(new Vec3(baseX + range, gridY, z));
+                if (p1 && p2) {
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            ctx.fillStyle = '#050a14';
+            ctx.fillRect(0, 0, width, height);
+
+            // --- Player Controls ---
+            const pitchSpeed = 0.026;
+            const rollSpeed = 0.044;
+            const yawSpeed = 0.018;
+
+            if (keys['KeyW']) player.quat.rotateAxis(new Vec3(1, 0, 0), -pitchSpeed);
+            if (keys['KeyS']) player.quat.rotateAxis(new Vec3(1, 0, 0), pitchSpeed);
+
+            if (!isRolling) {
+                if (keys['KeyA']) {
+                    player.quat.rotateAxis(new Vec3(0, 0, 1), rollSpeed);
+                    player.quat.rotateAxis(new Vec3(0, 1, 0), yawSpeed);
+                }
+                if (keys['KeyD']) {
+                    player.quat.rotateAxis(new Vec3(0, 0, 1), -rollSpeed);
+                    player.quat.rotateAxis(new Vec3(0, 1, 0), -yawSpeed);
+                }
+            } else {
+                const step = 0.18;
+                player.quat.rotateAxis(new Vec3(0, 0, 1), step * rollDirection);
+                rollProgress += step;
+                if (rollProgress >= Math.PI * 2) isRolling = false;
+            }
+
+            if (keys['KeyQ']) player.quat.rotateAxis(new Vec3(0, 1, 0), yawSpeed);
+            if (keys['KeyE']) player.quat.rotateAxis(new Vec3(0, 1, 0), -yawSpeed);
+
+            const currentSpeed = isRolling ? player.speed * 1.4 : player.speed;
+            document.getElementById('spd').innerText = Math.round(currentSpeed * 300);
+
+            const forward = new Vec3(0, 0, -1).applyQuat(player.quat);
+            player.pos.add(forward.clone().scale(currentSpeed));
+
+            // Camera Follow
+            const camOffset = new Vec3(0, 6.5, 24).applyQuat(player.quat);
+            const targetCamPos = player.pos.clone().add(camOffset);
+            camera.pos.add(targetCamPos.sub(camera.pos).scale(0.18));
+            camera.quat.slerp(player.quat, 0.18);
+
+            drawGroundGrid();
+
+            // --- Enemies Orbiting & Wide Multi-Lockon ---
+            lockedTargets = [];
+            document.getElementById('enemy-cnt').innerText = enemies.length;
+
+            // 거리순 정렬로 가까운 적부터 우선 록온
+            enemies.sort((a, b) => a.pos.distanceTo(player.pos) - b.pos.distanceTo(player.pos));
+
+            enemies.forEach(enemy => {
+                steerEnemyAroundPlayer(enemy);
+
+                // Enemy Firing
+                enemy.shootTimer--;
+                if (enemy.shootTimer <= 0 && enemy.pos.distanceTo(player.pos) < 420) {
+                    enemy.shootTimer = 360 + Math.random() * 180;
+                    enemyMissiles.push({ pos: enemy.pos.clone(), life: 280, confused: false });
+                }
+
+                // 전방 넓은 시야각(0.68 rad ≈ 39도)으로 다중 록온 활성화
+                const toEnemy = enemy.pos.clone().sub(player.pos);
+                const dist = toEnemy.length();
+                const angle = Math.acos(Math.max(-1, Math.min(1, forward.dot(toEnemy.normalize()))));
+
+                if (dist < 750 && angle < 0.68 && lockedTargets.length < MAX_LOCKS) {
+                    lockedTargets.push(enemy);
+                }
+
+                drawJet(enemy.pos, enemy.quat, 'rgba(220, 40, 40, 0.85)', 'rgba(150, 20, 20, 0.9)');
+            });
+
+            // Update Lock-on HUD Boxes
+            document.getElementById('lock-cnt').innerText = lockedTargets.length;
+            lockBoxes.forEach((box, i) => {
+                if (i < lockedTargets.length) {
+                    const p = project(lockedTargets[i].pos);
+                    if (p) {
+                        box.style.left = `${p.x}px`;
+                        box.style.top = `${p.y}px`;
+                        box.style.display = 'block';
+                    } else {
+                        box.style.display = 'none';
+                    }
+                } else {
+                    box.style.display = 'none';
+                }
+            });
+
+            // --- Bezier Missiles ---
+            for (let i = missiles.length - 1; i >= 0; i--) {
+                const m = missiles[i];
+                m.t += m.speed;
+
+                if (!enemies.includes(m.target) || m.t >= 1.0) {
+                    if (enemies.includes(m.target) && m.t >= 0.98) {
+                        spawnExplosion(m.target.pos);
+                        enemies.splice(enemies.indexOf(m.target), 1);
+                        score += 100;
+                        document.getElementById('score').innerText = score;
+                        spawnEnemy();
+                    }
+                    missiles.splice(i, 1);
+                    continue;
+                }
+
+                m.prevPos = m.pos.clone();
+                m.pos = getCubicBezierPoint(m.t, m.p0, m.p1, m.p2, m.target.pos);
+                spawnTrail(m.pos, 'rgba(255, 255, 140, 0.85)', 3.0);
+
+                const pHead = project(m.pos);
+                const pTail = project(m.prevPos);
+                if (pHead && pTail) {
+                    ctx.strokeStyle = '#ffff00';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(pTail.x, pTail.y);
+                    ctx.lineTo(pHead.x, pHead.y);
+                    ctx.stroke();
+                }
+            }
+
+            // --- Enemy Missiles ---
+            let missileIncoming = false;
+            for (let i = enemyMissiles.length - 1; i >= 0; i--) {
+                const em = enemyMissiles[i];
+                em.life--;
+
+                if (!em.confused) {
+                    const dir = player.pos.clone().sub(em.pos).normalize();
+                    const emSpeed = isRolling ? 1.4 : 2.1;
+                    em.pos.add(dir.scale(emSpeed));
+                    if (em.pos.distanceTo(player.pos) < 400) missileIncoming = true;
+                } else {
+                    em.pos.add(em.randomDir.clone().scale(2.1));
+                }
+
+                spawnTrail(em.pos, 'rgba(255, 50, 100, 0.8)', 2.5);
+                const pEm = project(em.pos);
+                if (pEm) {
+                    ctx.fillStyle = '#ff0055';
+                    ctx.beginPath();
+                    ctx.arc(pEm.x, pEm.y, Math.max(3, 1.6 * pEm.scale), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                if (em.pos.distanceTo(player.pos) < 5 && !isRolling) {
+                    spawnExplosion(player.pos);
+                    score = Math.max(0, score - 50);
+                    document.getElementById('score').innerText = score;
+                    em.life = 0;
+                }
+
+                if (em.life <= 0) enemyMissiles.splice(i, 1);
+            }
+            document.getElementById('warning').style.display = missileIncoming ? 'block' : 'none';
+
+            // --- Flares ---
+            for (let i = flareParticles.length - 1; i >= 0; i--) {
+                const fp = flareParticles[i];
+                fp.pos.add(fp.vel);
+                fp.life--;
+                spawnTrail(fp.pos, 'rgba(255, 255, 255, 0.7)', 2.0);
+                const pFp = project(fp.pos);
+                if (pFp) {
+                    ctx.fillStyle = '#ffbb33';
+                    ctx.beginPath();
+                    ctx.arc(pFp.x, pFp.y, Math.max(3, 1.8 * pFp.scale), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                if (fp.life <= 0) flareParticles.splice(i, 1);
+            }
+
+            // --- Trails & Explosions ---
+            for (let i = trails.length - 1; i >= 0; i--) {
+                const tr = trails[i];
+                tr.life--;
+                const pTr = project(tr.pos);
+                if (pTr) {
+                    ctx.globalAlpha = tr.life / tr.maxLife;
+                    ctx.fillStyle = tr.color;
+                    const r = Math.max(1.5, tr.size * pTr.scale * 0.25);
+                    ctx.fillRect(pTr.x - r, pTr.y - r, r * 2, r * 2);
+                    ctx.globalAlpha = 1.0;
+                }
+                if (tr.life <= 0) trails.splice(i, 1);
+            }
+
+            for (let i = explosions.length - 1; i >= 0; i--) {
+                const ex = explosions[i];
+                ex.pos.add(ex.vel);
+                ex.life--;
+                const pEx = project(ex.pos);
+                if (pEx) {
+                    ctx.globalAlpha = ex.life / ex.maxLife;
+                    ctx.fillStyle = ex.life > 15 ? '#ffff00' : '#ff4400';
+                    ctx.beginPath();
+                    ctx.arc(pEx.x, pEx.y, Math.max(3, 2.5 * pEx.scale), 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.globalAlpha = 1.0;
+                }
+                if (ex.life <= 0) explosions.splice(i, 1);
+            }
+
+            // Draw Player Jet
+            drawJet(player.pos, player.quat, 'rgba(50, 140, 255, 0.9)', 'rgba(25, 80, 180, 0.95)');
+
+            // Draw 3D Directional Threat Arrows for Incoming Missiles
+            drawMissileThreatIndicators();
+        }
+
+        animate();
+    </script>
+</body>
+</html>

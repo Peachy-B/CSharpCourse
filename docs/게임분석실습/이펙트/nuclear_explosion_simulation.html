@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>거대한 핵폭발 파티클 시뮬레이션</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #050508;
+            overflow: hidden;
+            font-family: 'Malgun Gothic', sans-serif;
+            color: #ffffff;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(15, 15, 22, 0.75);
+            padding: 15px 20px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 140, 50, 0.3);
+            backdrop-filter: blur(4px);
+            pointer-events: none;
+        }
+        h1 {
+            margin: 0 0 8px 0;
+            font-size: 18px;
+            color: #ff9d42;
+            letter-spacing: 0.5px;
+        }
+        p {
+            margin: 4px 0;
+            font-size: 13px;
+            color: #cccccc;
+        }
+        .highlight {
+            color: #ffffff;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <h1>핵폭발 파티클 시뮬레이션</h1>
+        <p>• 화면을 <span class="highlight">클릭</span>하여 원하는 위치에서 폭발을 일으키세요.</p>
+        <p>• <span class="highlight">Spacebar</span>를 누르면 중앙에서 거대한 폭발이 발생합니다.</p>
+    </div>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        let width, height, groundY;
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            groundY = height * 0.85;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        let particles = [];
+        let shockwaves = [];
+        let flashAlpha = 0;
+        let shakeTime = 0;
+        let shakeIntensity = 0;
+
+        class Shockwave {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.radius = 10;
+                this.maxRadius = Math.max(width, height) * 0.85;
+                this.speed = 28;
+                this.alpha = 0.95;
+                this.lineWidth = 40;
+            }
+            update() {
+                this.radius += this.speed;
+                this.speed *= 0.96;
+                this.alpha *= 0.95;
+                this.lineWidth *= 0.96;
+            }
+            draw(ctx) {
+                if (this.alpha <= 0.01) return;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(255, 230, 190, ${this.alpha})`;
+                ctx.lineWidth = Math.max(1, this.lineWidth);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        class Particle {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.type = type; // 'core', 'cap', 'stem', 'debris', 'dust'
+                this.age = 0;
+
+                if (type === 'core') {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = Math.random() * 14 + 2;
+                    this.vx = Math.cos(angle) * speed;
+                    this.vy = Math.sin(angle) * speed - 2;
+                    this.radius = Math.random() * 45 + 35;
+                    this.maxAge = Math.random() * 60 + 50;
+                    this.drag = 0.91;
+                } else if (type === 'cap') {
+                    const angle = (Math.random() - 0.5) * Math.PI * 1.1 - Math.PI / 2;
+                    const speed = Math.random() * 9 + 4;
+                    this.vx = Math.cos(angle) * speed * 1.4;
+                    this.vy = Math.sin(angle) * speed * 0.9 - 3;
+                    this.radius = Math.random() * 55 + 40;
+                    this.maxAge = Math.random() * 140 + 130;
+                    this.drag = 0.95;
+                    this.buoyancy = -0.09;
+                } else if (type === 'stem') {
+                    this.vx = (Math.random() - 0.5) * 3.5;
+                    this.vy = -(Math.random() * 6 + 3);
+                    this.radius = Math.random() * 40 + 25;
+                    this.maxAge = Math.random() * 130 + 110;
+                    this.drag = 0.96;
+                    this.buoyancy = -0.07;
+                } else if (type === 'dust') {
+                    const dir = Math.random() < 0.5 ? -1 : 1;
+                    this.vx = dir * (Math.random() * 18 + 6);
+                    this.vy = -(Math.random() * 2.5);
+                    this.radius = Math.random() * 35 + 20;
+                    this.maxAge = Math.random() * 100 + 80;
+                    this.drag = 0.94;
+                } else if (type === 'debris') {
+                    const angle = -Math.random() * Math.PI;
+                    const speed = Math.random() * 22 + 8;
+                    this.vx = Math.cos(angle) * speed;
+                    this.vy = Math.sin(angle) * speed - 4;
+                    this.radius = Math.random() * 3.5 + 1.5;
+                    this.maxAge = Math.random() * 80 + 50;
+                    this.drag = 0.98;
+                    this.gravity = 0.35;
+                }
+            }
+
+            update() {
+                this.age++;
+                const lifeRatio = this.age / this.maxAge;
+
+                if (this.type === 'core') {
+                    this.vx *= this.drag;
+                    this.vy *= this.drag;
+                    this.vy -= 0.05;
+                    this.radius += 1.2;
+                } else if (this.type === 'cap') {
+                    this.vx *= this.drag;
+                    this.vy *= this.drag;
+                    this.vy += this.buoyancy;
+                    // 버섯구름 상단 대류 현상 모사
+                    if (lifeRatio > 0.25) {
+                        this.vx += (this.vx > 0 ? 0.08 : -0.08);
+                        this.vy += 0.04;
+                    }
+                    this.radius += 0.65;
+                } else if (this.type === 'stem') {
+                    this.vx *= this.drag;
+                    this.vy *= this.drag;
+                    this.vy += this.buoyancy;
+                    this.radius += 0.45;
+                } else if (this.type === 'dust') {
+                    this.vx *= this.drag;
+                    this.vy *= 0.9;
+                    this.radius += 0.7;
+                } else if (this.type === 'debris') {
+                    this.vx *= this.drag;
+                    this.vy += this.gravity;
+                }
+
+                this.x += this.vx;
+                this.y += this.vy;
+
+                if (this.y > groundY && this.type !== 'debris') {
+                    this.y = groundY;
+                    this.vy *= -0.2;
+                }
+            }
+
+            draw(ctx) {
+                const lifeRatio = this.age / this.maxAge;
+                if (lifeRatio >= 1) return;
+
+                ctx.save();
+                if (this.type === 'debris') {
+                    ctx.fillStyle = `rgba(255, ${Math.floor(200 * (1 - lifeRatio))}, 50, ${1 - lifeRatio})`;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+                    let r, g, b, alpha;
+
+                    if (this.type === 'core') {
+                        alpha = (1 - lifeRatio) * 0.85;
+                        r = 255;
+                        g = Math.floor(255 - lifeRatio * 140);
+                        b = Math.floor(230 * Math.max(0, 1 - lifeRatio * 2.5));
+                    } else if (this.type === 'cap' || this.type === 'stem') {
+                        if (lifeRatio < 0.2) {
+                            const t = lifeRatio / 0.2;
+                            r = 255;
+                            g = Math.floor(220 - t * 100);
+                            b = Math.floor(150 * (1 - t));
+                            alpha = 0.75;
+                        } else if (lifeRatio < 0.55) {
+                            const t = (lifeRatio - 0.2) / 0.35;
+                            r = Math.floor(255 - t * 175);
+                            g = Math.floor(120 - t * 65);
+                            b = Math.floor(t * 50);
+                            alpha = 0.65;
+                        } else {
+                            const t = (lifeRatio - 0.55) / 0.45;
+                            r = Math.floor(80 - t * 35);
+                            g = Math.floor(55 - t * 20);
+                            b = Math.floor(50 - t * 15);
+                            alpha = (1 - t) * 0.55;
+                        }
+                    } else if (this.type === 'dust') {
+                        r = 130;
+                        g = 105;
+                        b = 85;
+                        alpha = (1 - lifeRatio) * 0.5;
+                    }
+
+                    grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${alpha})`);
+                    grad.addColorStop(0.6, `rgba(${Math.floor(r * 0.7)}, ${Math.floor(g * 0.6)}, ${Math.floor(b * 0.6)}, ${alpha * 0.6})`);
+                    grad.addColorStop(1, `rgba(20, 15, 15, 0)`);
+
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
+
+        function triggerExplosion(x, y) {
+            const targetY = Math.min(y, groundY);
+            flashAlpha = 1.0;
+            shakeTime = 45;
+            shakeIntensity = 22;
+
+            shockwaves.push(new Shockwave(x, targetY));
+
+            // 1. 중심 화구 (Core Fireball)
+            for (let i = 0; i < 65; i++) {
+                particles.push(new Particle(x, targetY - 10, 'core'));
+            }
+            // 2. 버섯 머리 구름 (Mushroom Cap)
+            for (let i = 0; i < 140; i++) {
+                particles.push(new Particle(x + (Math.random() - 0.5) * 40, targetY - 25, 'cap'));
+            }
+            // 3. 상승 기둥 (Stem)
+            for (let i = 0; i < 80; i++) {
+                particles.push(new Particle(x + (Math.random() - 0.5) * 25, targetY - Math.random() * 40, 'stem'));
+            }
+            // 4. 지표면 후폭풍 먼지 (Ground Dust Wave)
+            for (let i = 0; i < 70; i++) {
+                particles.push(new Particle(x, groundY - 5, 'dust'));
+            }
+            // 5. 불타는 파편 (Debris)
+            for (let i = 0; i < 90; i++) {
+                particles.push(new Particle(x, targetY - 10, 'debris'));
+            }
+        }
+
+        function drawBackground() {
+            // 하늘 배경
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+            skyGrad.addColorStop(0, '#06070d');
+            skyGrad.addColorStop(0.7, '#121524');
+            skyGrad.addColorStop(1, '#1e1b29');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, groundY);
+
+            // 지면
+            const groundGrad = ctx.createLinearGradient(0, groundY, 0, height);
+            groundGrad.addColorStop(0, '#141218');
+            groundGrad.addColorStop(1, '#070609');
+            ctx.fillStyle = groundGrad;
+            ctx.fillRect(0, groundY, width, height - groundY);
+
+            // 지평선 라인
+            ctx.strokeStyle = 'rgba(255, 160, 90, 0.15)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.lineTo(width, groundY);
+            ctx.stroke();
+        }
+
+        function animate() {
+            ctx.save();
+
+            // 화면 진동 효과
+            if (shakeTime > 0) {
+                const dx = (Math.random() - 0.5) * shakeIntensity;
+                const dy = (Math.random() - 0.5) * shakeIntensity;
+                ctx.translate(dx, dy);
+                shakeTime--;
+                shakeIntensity *= 0.94;
+            }
+
+            drawBackground();
+
+            // 충격파 업데이트 및 렌더링
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                shockwaves[i].update();
+                shockwaves[i].draw(ctx);
+                if (shockwaves[i].alpha <= 0.01) {
+                    shockwaves.splice(i, 1);
+                }
+            }
+
+            // 파티클 렌더링 순서 (연기/먼지 -> 불꽃/화구)
+            ctx.globalCompositeOperation = 'source-over';
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.update();
+                if (p.type === 'cap' || p.type === 'stem' || p.type === 'dust') {
+                    p.draw(ctx);
+                }
+                if (p.age >= p.maxAge) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            // 밝은 화구와 파편은 가산 혼합(lighter)으로 강렬한 빛 표현
+            ctx.globalCompositeOperation = 'lighter';
+            for (let i = 0; i < particles.length; i++) {
+                const p = particles[i];
+                if (p.type === 'core' || p.type === 'debris') {
+                    p.draw(ctx);
+                }
+            }
+
+            ctx.globalCompositeOperation = 'source-over';
+
+            // 초기 섬광(Flash) 오버레이
+            if (flashAlpha > 0.005) {
+                ctx.fillStyle = `rgba(255, 250, 235, ${flashAlpha})`;
+                ctx.fillRect(-50, -50, width + 100, height + 100);
+                flashAlpha *= 0.86;
+            }
+
+            ctx.restore();
+            requestAnimationFrame(animate);
+        }
+
+        canvas.addEventListener('click', (e) => {
+            triggerExplosion(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                triggerExplosion(width / 2, groundY);
+            }
+        });
+
+        // 초기 실행 시 0.5초 후 자동 폭발 연출
+        setTimeout(() => {
+            triggerExplosion(width / 2, groundY);
+        }, 500);
+
+        animate();
+    </script>
+</body>
+</html>

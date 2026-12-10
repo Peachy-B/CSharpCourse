@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>초신성 폭발 및 성운 잔해 시뮬레이션</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #020206;
+            overflow: hidden;
+            font-family: 'Malgun Gothic', sans-serif;
+            color: #ffffff;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(10, 8, 20, 0.75);
+            padding: 15px 20px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 190, 110, 0.35);
+            box-shadow: 0 0 25px rgba(255, 130, 50, 0.15);
+            backdrop-filter: blur(5px);
+            pointer-events: none;
+        }
+        h1 {
+            margin: 0 0 8px 0;
+            font-size: 18px;
+            color: #ffd280;
+            letter-spacing: 0.5px;
+            text-shadow: 0 0 10px rgba(255, 180, 70, 0.5);
+        }
+        p {
+            margin: 4px 0;
+            font-size: 13px;
+            color: #d0d5e5;
+        }
+        .highlight {
+            color: #ffffff;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <h1>초신성 폭발 (Supernova) 시뮬레이션</h1>
+        <p>• 화면을 <span class="highlight">클릭</span>하여 적색초거성의 중력 붕괴와 초신성 폭발을 일으키세요.</p>
+        <p>• <span class="highlight">Spacebar</span>를 누르면 화면 중앙에서 거대한 초신성이 폭발합니다.</p>
+    </div>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        let width, height;
+        let bgStars = [];
+
+        function initBackgroundStars() {
+            bgStars = [];
+            const starCount = Math.floor((width * height) / 4500);
+            for (let i = 0; i < starCount; i++) {
+                bgStars.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    size: Math.random() * 1.5 + 0.3,
+                    alpha: Math.random() * 0.7 + 0.2,
+                    twinkleSpeed: Math.random() * 0.03 + 0.01,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            initBackgroundStars();
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        let stars = [];
+        let particles = [];
+        let shockwaves = [];
+        let remnants = [];
+        let flashAlpha = 0;
+        let shakeTime = 0;
+        let shakeIntensity = 0;
+
+        // 1. 초거성 코어 붕괴 (Core Collapse)
+        class SupergiantStar {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.timer = 0;
+                this.collapseTime = 36;
+                this.baseRadius = 65;
+                this.radius = this.baseRadius;
+                this.jetAngle = (Math.random() - 0.5) * 0.8 - Math.PI / 4; // 감마선 폭발 축 기울기
+                this.done = false;
+            }
+
+            update() {
+                this.timer++;
+                const p = this.timer / this.collapseTime;
+
+                if (p < 0.45) {
+                    // 불안정한 팽창 및 진동
+                    const sub = p / 0.45;
+                    this.radius = this.baseRadius * (1 + sub * 0.35) + Math.sin(this.timer * 1.8) * 4;
+                } else {
+                    // 철핵 중력 붕괴 (급격한 수축)
+                    const sub = (p - 0.45) / 0.55;
+                    this.radius = Math.max(3, (this.baseRadius * 1.35) * Math.pow(1 - sub, 2.5));
+
+                    // 코어로 빨려 들어가는 항성 외피 물질
+                    for (let i = 0; i < 5; i++) {
+                        const a = Math.random() * Math.PI * 2;
+                        const d = 90 + Math.random() * 140;
+                        particles.push(new CollapseMatter(
+                            this.x + Math.cos(a) * d,
+                            this.y + Math.sin(a) * d,
+                            this.x,
+                            this.y
+                        ));
+                    }
+                }
+
+                if (this.timer >= this.collapseTime) {
+                    this.done = true;
+                    detonateSupernova(this.x, this.y, this.jetAngle);
+                }
+            }
+
+            draw(ctx) {
+                const p = this.timer / this.collapseTime;
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+
+                const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius * 2.5);
+                if (p < 0.45) {
+                    // 적색초거성 단계
+                    grad.addColorStop(0, 'rgba(255, 240, 200, 1)');
+                    grad.addColorStop(0.3, 'rgba(255, 110, 30, 0.85)');
+                    grad.addColorStop(0.7, 'rgba(200, 30, 10, 0.35)');
+                    grad.addColorStop(1, 'rgba(100, 0, 0, 0)');
+                } else {
+                    // 백색 왜성/중성자별 밀도 도달 (청백색 고열)
+                    grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+                    grad.addColorStop(0.4, 'rgba(160, 220, 255, 0.95)');
+                    grad.addColorStop(0.8, 'rgba(90, 130, 255, 0.4)');
+                    grad.addColorStop(1, 'rgba(0, 0, 80, 0)');
+                }
+
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius * 2.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        class CollapseMatter {
+            constructor(x, y, tx, ty) {
+                this.x = x;
+                this.y = y;
+                this.tx = tx;
+                this.ty = ty;
+                this.age = 0;
+                this.maxAge = 18;
+                this.size = Math.random() * 2.5 + 1;
+            }
+            update() {
+                this.age++;
+                this.x += (this.tx - this.x) * 0.24;
+                this.y += (this.ty - this.y) * 0.24;
+            }
+            draw(ctx) {
+                const alpha = 1 - this.age / this.maxAge;
+                ctx.fillStyle = `rgba(255, 190, 120, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // 2. 광속 충격파 (Supernova Shock Front)
+        class SupernovaWave {
+            constructor(x, y, speed, color, width) {
+                this.x = x;
+                this.y = y;
+                this.radius = 5;
+                this.speed = speed;
+                this.color = color;
+                this.lineWidth = width;
+                this.alpha = 1.0;
+            }
+            update() {
+                this.radius += this.speed;
+                this.speed *= 0.985;
+                this.alpha *= 0.972;
+                this.lineWidth *= 0.985;
+            }
+            draw(ctx) {
+                if (this.alpha <= 0.01) return;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(${this.color}, ${this.alpha})`;
+                ctx.lineWidth = Math.max(1, this.lineWidth);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        // 3. 성운 가스 및 감마선 제트 파티클
+        class NebulaParticle {
+            constructor(x, y, type, jetAngle) {
+                this.x = x;
+                this.y = y;
+                this.type = type; // 'nebula', 'jet', 'ejecta'
+                this.age = 0;
+
+                if (type === 'nebula') {
+                    // 타원형 껍질 형태로 팽창하는 초신성 잔해 성운
+                    const angle = Math.random() * Math.PI * 2;
+                    const shellFactor = 0.65 + Math.random() * 0.45; // 껍질 두께 분포
+                    const speed = (Math.random() * 5 + 3) * shellFactor;
+                    this.vx = Math.cos(angle) * speed;
+                    this.vy = Math.sin(angle) * speed;
+                    this.radius = Math.random() * 55 + 35;
+                    this.maxAge = Math.random() * 180 + 180;
+                    this.drag = 0.982;
+
+                    // 초신성 원소 스펙트럼 (수소-적색, 산소-청록, 황-금색, 이온-보라)
+                    const palette = [
+                        { r: 255, g: 75, b: 95 },   // H-alpha (선홍색)
+                        { r: 40, g: 215, b: 235 },  // O-III (청록색)
+                        { r: 255, g: 175, b: 60 },  // S-II (황금색)
+                        { r: 165, g: 85, b: 255 }   // 고에너지 이온 (보라색)
+                    ];
+                    this.color = palette[Math.floor(Math.random() * palette.length)];
+                } else if (type === 'jet') {
+                    // 양극 방향으로 뿜어져 나오는 감마선 폭발 제트 (GRB)
+                    const dir = Math.random() < 0.5 ? 1 : -1;
+                    const spread = (Math.random() - 0.5) * 0.14;
+                    const angle = jetAngle + (dir === 1 ? 0 : Math.PI) + spread;
+                    const speed = Math.random() * 24 + 12;
+                    this.vx = Math.cos(angle) * speed;
+                    this.vy = Math.sin(angle) * speed;
+                    this.prevX = x;
+                    this.prevY = y;
+                    this.maxAge = Math.random() * 55 + 45;
+                    this.drag = 0.965;
+                } else if (type === 'ejecta') {
+                    // 고속 중원소 파편 및 필라멘트
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = Math.random() * 14 + 4;
+                    this.vx = Math.cos(angle) * speed;
+                    this.vy = Math.sin(angle) * speed;
+                    this.prevX = x;
+                    this.prevY = y;
+                    this.maxAge = Math.random() * 110 + 90;
+                    this.drag = 0.978;
+                    this.size = Math.random() * 2.2 + 0.8;
+                }
+            }
+
+            update() {
+                this.age++;
+                this.prevX = this.x;
+                this.prevY = this.y;
+
+                this.vx *= this.drag;
+                this.vy *= this.drag;
+
+                if (this.type === 'nebula') {
+                    this.radius += 0.55;
+                }
+
+                this.x += this.vx;
+                this.y += this.vy;
+            }
+
+            draw(ctx) {
+                const ratio = this.age / this.maxAge;
+                if (ratio >= 1) return;
+
+                if (this.type === 'nebula') {
+                    // 초반엔 백열광, 후반엔 성운 스펙트럼 색상으로 진화
+                    const fadeIn = Math.min(1, ratio * 6);
+                    const fadeOut = 1 - Math.pow(ratio, 1.6);
+                    const alpha = fadeIn * fadeOut * 0.38;
+
+                    const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+                    if (ratio < 0.15) {
+                        grad.addColorStop(0, `rgba(255, 250, 230, ${alpha * 1.5})`);
+                        grad.addColorStop(0.5, `rgba(${this.color.r}, ${this.color.g}, ${this.color.b}, ${alpha})`);
+                        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                    } else {
+                        grad.addColorStop(0, `rgba(${this.color.r}, ${this.color.g}, ${this.color.b}, ${alpha})`);
+                        grad.addColorStop(0.6, `rgba(${Math.floor(this.color.r * 0.6)}, ${Math.floor(this.color.g * 0.6)}, ${Math.floor(this.color.b * 0.6)}, ${alpha * 0.5})`);
+                        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                    }
+
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (this.type === 'jet') {
+                    const alpha = (1 - ratio) * 0.9;
+                    ctx.strokeStyle = `rgba(170, 235, 255, ${alpha})`;
+                    ctx.lineWidth = 3 * (1 - ratio);
+                    ctx.beginPath();
+                    ctx.moveTo(this.prevX, this.prevY);
+                    ctx.lineTo(this.x, this.y);
+                    ctx.stroke();
+                } else if (this.type === 'ejecta') {
+                    const alpha = 1 - ratio;
+                    ctx.strokeStyle = `rgba(255, 225, 175, ${alpha * 0.85})`;
+                    ctx.lineWidth = this.size;
+                    ctx.beginPath();
+                    ctx.moveTo(this.prevX, this.prevY);
+                    ctx.lineTo(this.x, this.y);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        // 4. 폭발 후 중심에 남는 중성자별 (Pulsar Remnant)
+        class NeutronStar {
+            constructor(x, y, jetAngle) {
+                this.x = x;
+                this.y = y;
+                this.angle = jetAngle;
+                this.spinSpeed = 0.16;
+                this.age = 0;
+                this.maxAge = 340;
+            }
+            update() {
+                this.age++;
+                this.angle += this.spinSpeed;
+            }
+            draw(ctx) {
+                const ratio = this.age / this.maxAge;
+                if (ratio >= 1) return;
+                const alpha = (1 - Math.pow(ratio, 2)) * 0.95;
+
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+
+                // 펄사 회전 빔 (Lighthouse Beam)
+                const beamLen = 140 * (1 - ratio * 0.4);
+                const grad = ctx.createLinearGradient(
+                    this.x - Math.cos(this.angle) * beamLen,
+                    this.y - Math.sin(this.angle) * beamLen,
+                    this.x + Math.cos(this.angle) * beamLen,
+                    this.y + Math.sin(this.angle) * beamLen
+                );
+                grad.addColorStop(0, 'rgba(100, 200, 255, 0)');
+                grad.addColorStop(0.5, `rgba(210, 245, 255, ${alpha * 0.7})`);
+                grad.addColorStop(1, 'rgba(100, 200, 255, 0)');
+
+                ctx.strokeStyle = grad;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(this.x - Math.cos(this.angle) * beamLen, this.y - Math.sin(this.angle) * beamLen);
+                ctx.lineTo(this.x + Math.cos(this.angle) * beamLen, this.y + Math.sin(this.angle) * beamLen);
+                ctx.stroke();
+
+                // 중심 중성자별 코어
+                const coreGrad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, 22);
+                coreGrad.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+                coreGrad.addColorStop(0.4, `rgba(140, 220, 255, ${alpha * 0.7})`);
+                coreGrad.addColorStop(1, 'rgba(0, 50, 150, 0)');
+
+                ctx.fillStyle = coreGrad;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 22, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function triggerSupernova(x, y) {
+            stars.push(new SupergiantStar(x, y));
+        }
+
+        function detonateSupernova(x, y, jetAngle) {
+            flashAlpha = 1.0;
+            shakeTime = 45;
+            shakeIntensity = 24;
+
+            // 다중 충격파
+            shockwaves.push(new SupernovaWave(x, y, 22, '200, 235, 255', 26));
+            shockwaves.push(new SupernovaWave(x, y, 14, '255, 170, 90', 16));
+
+            // 감마선 폭발 양극 제트 (Gamma-Ray Burst)
+            for (let i = 0; i < 95; i++) {
+                particles.push(new NebulaParticle(x, y, 'jet', jetAngle));
+            }
+
+            // 팽창하는 다색 성운 구름 (Supernova Remnant Nebula)
+            for (let i = 0; i < 160; i++) {
+                particles.push(new NebulaParticle(x, y, 'nebula', jetAngle));
+            }
+
+            // 중원소 파편 방출 (Heavy Element Ejecta)
+            for (let i = 0; i < 180; i++) {
+                particles.push(new NebulaParticle(x, y, 'ejecta', jetAngle));
+            }
+
+            // 중심에 남는 고속 회전 펄사(중성자별)
+            remnants.push(new NeutronStar(x, y, jetAngle));
+        }
+
+        function drawStarfield(time) {
+            for (let i = 0; i < bgStars.length; i++) {
+                const s = bgStars[i];
+                const twinkle = 0.65 + 0.35 * Math.sin(time * s.twinkleSpeed + s.phase);
+                ctx.fillStyle = `rgba(235, 240, 255, ${s.alpha * twinkle})`;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        let frameCount = 0;
+        function animate() {
+            frameCount++;
+            ctx.save();
+
+            // 깊은 우주 배경 덮기
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = 'rgba(2, 2, 6, 0.25)';
+            ctx.fillRect(0, 0, width, height);
+
+            // 배경 은하수 별빛
+            drawStarfield(frameCount);
+
+            // 카메라 진동
+            if (shakeTime > 0) {
+                const dx = (Math.random() - 0.5) * shakeIntensity;
+                const dy = (Math.random() - 0.5) * shakeIntensity;
+                ctx.translate(dx, dy);
+                shakeTime--;
+                shakeIntensity *= 0.93;
+            }
+
+            // 천체 발광 효과 (가산 혼합)
+            ctx.globalCompositeOperation = 'lighter';
+
+            for (let i = stars.length - 1; i >= 0; i--) {
+                stars[i].update();
+                stars[i].draw(ctx);
+                if (stars[i].done) {
+                    stars.splice(i, 1);
+                }
+            }
+
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                shockwaves[i].update();
+                shockwaves[i].draw(ctx);
+                if (shockwaves[i].alpha <= 0.01) {
+                    shockwaves.splice(i, 1);
+                }
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update();
+                particles[i].draw(ctx);
+                if (particles[i].age >= particles[i].maxAge) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            for (let i = remnants.length - 1; i >= 0; i--) {
+                remnants[i].update();
+                remnants[i].draw(ctx);
+                if (remnants[i].age >= remnants[i].maxAge) {
+                    remnants.splice(i, 1);
+                }
+            }
+
+            // 초신성 섬광 오버레이
+            ctx.globalCompositeOperation = 'source-over';
+            if (flashAlpha > 0.005) {
+                ctx.fillStyle = `rgba(255, 248, 230, ${flashAlpha})`;
+                ctx.fillRect(-50, -50, width + 100, height + 100);
+                flashAlpha *= 0.85;
+            }
+
+            ctx.restore();
+            requestAnimationFrame(animate);
+        }
+
+        canvas.addEventListener('click', (e) => {
+            triggerSupernova(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                triggerSupernova(width / 2, height / 2);
+            }
+        });
+
+        // 시작 시 0.4초 후 중앙에서 초신성 폭발 실행
+        setTimeout(() => {
+            triggerSupernova(width / 2, height / 2);
+        }, 400);
+
+        animate();
+    </script>
+</body>
+</html>

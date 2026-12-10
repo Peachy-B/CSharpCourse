@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>2.5D 수류탄 포물선 투척 구현 예제</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: #181a1f;
+    color: #e6e8ec;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    user-select: none;
+  }
+  .header {
+    text-align: center;
+    margin-bottom: 12px;
+  }
+  .header h1 {
+    font-size: 20px;
+    margin-bottom: 6px;
+    color: #61afef;
+  }
+  .header p {
+    font-size: 13px;
+    color: #abb2bf;
+  }
+  canvas {
+    background-color: #282c34;
+    border: 2px solid #3e4451;
+    border-radius: 8px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    cursor: crosshair;
+  }
+  .controls {
+    margin-top: 12px;
+    display: flex;
+    gap: 16px;
+    font-size: 13px;
+    background: #21252b;
+    padding: 8px 16px;
+    border-radius: 6px;
+    border: 1px solid #3e4451;
+  }
+  .controls label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>2D 탑뷰 수류탄 입체(2.5D) 투척 시뮬레이터</h1>
+  <p><strong>WASD / 방향키</strong>: 플레이어 이동 | <strong>마우스 조준 후 클릭</strong>: 수류탄 투척</p>
+</div>
+
+<canvas id="gameCanvas" width="800" height="520"></canvas>
+
+<div class="controls">
+  <label><input type="checkbox" id="showArc" checked> 조준 가이드라인(예상 궤적) 표시</label>
+  <label><input type="checkbox" id="enableBounce" checked> 지면 바운스(통통 튀기) 활성화</label>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const showArcCheckbox = document.getElementById('showArc');
+const enableBounceCheckbox = document.getElementById('enableBounce');
+
+// 게임 상태 및 물리 상수
+const GRAVITY = 980; // Z축(높이) 중력 가속도 (px/s^2)
+const keys = {};
+const mouse = { x: 400, y: 260 };
+
+const player = {
+  x: 400,
+  y: 380,
+  radius: 16,
+  speed: 220
+};
+
+const grenades = [];
+const explosions = [];
+const craters = [];
+
+// 입력 이벤트
+window.addEventListener('keydown', e => keys[e.code] = true);
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+});
+
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0) {
+    throwGrenade(player.x, player.y, mouse.x, mouse.y);
+  }
+});
+
+/**
+ * 핵심 로직: 시작점(sx, sy)에서 목표점(tx, ty)까지 포물선을 그리며 날아가는 수류탄 생성
+ * 2D 평면 좌표 (x, y)와 가상의 높이 좌표 (z)를 분리하여 계산합니다.
+ */
+function throwGrenade(sx, sy, tx, ty) {
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const dist = Math.hypot(dx, dy);
+
+  // 거리에 비례하여 체공 시간(flightTime) 결정 (최소 0.45초 ~ 최대 1.15초)
+  const flightTime = Math.max(0.45, Math.min(1.15, dist / 420));
+
+  // 등속 운동하는 수평 속도 (vx, vy)
+  const vx = dx / flightTime;
+  const vy = dy / flightTime;
+
+  // t = flightTime 일 때 z = 0 이 되도록 초기 수직 속도(vz) 역산
+  // 공식: z(t) = z0 + vz * t - 0.5 * g * t^2
+  const z0 = 18; // 손에서 떠나는 초기 높이
+  const vz = (0.5 * GRAVITY * flightTime * flightTime - z0) / flightTime;
+
+  grenades.push({
+    x: sx,
+    y: sy,
+    z: z0,
+    vx: vx,
+    vy: vy,
+    vz: vz,
+    fuse: 2.2, // 폭발까지 남은 시간 (초)
+    rotation: 0,
+    vRot: (dx >= 0 ? 1 : -1) * 10
+  });
+}
+
+function createExplosion(x, y) {
+  craters.push({ x, y, alpha: 0.5 });
+  if (craters.length > 15) craters.shift();
+
+  const particles = [];
+  for (let i = 0; i < 28; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * 220;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      size: 3 + Math.random() * 6,
+      color: ['#ff5555', '#ffb86c', '#f1fa8c', '#6272a4'][Math.floor(Math.random() * 4)],
+      life: 1.0
+    });
+  }
+  explosions.push({ x, y, radius: 10, maxRadius: 85, alpha: 1.0, particles });
+}
+
+function update(dt) {
+  // 플레이어 이동
+  let moveX = 0, moveY = 0;
+  if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+  if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+  if (moveX !== 0 || moveY !== 0) {
+    const len = Math.hypot(moveX, moveY);
+    player.x += (moveX / len) * player.speed * dt;
+    player.y += (moveY / len) * player.speed * dt;
+    player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
+    player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y));
+  }
+
+  // 수류탄 물리 업데이트
+  for (let i = grenades.length - 1; i >= 0; i--) {
+    const g = grenades[i];
+    g.fuse -= dt;
+
+    // 1. 지면 기준 X, Y 이동
+    g.x += g.vx * dt;
+    g.y += g.vy * dt;
+
+    // 2. 높이(Z) 포물선 운동
+    g.vz -= GRAVITY * dt;
+    g.z += g.vz * dt;
+    g.rotation += g.vRot * dt;
+
+    // 벽 충돌 반사
+    if (g.x < 10 || g.x > canvas.width - 10) {
+      g.vx *= -0.6;
+      g.x = Math.max(10, Math.min(canvas.width - 10, g.x));
+    }
+    if (g.y < 10 || g.y > canvas.height - 10) {
+      g.vy *= -0.6;
+      g.y = Math.max(10, Math.min(canvas.height - 10, g.y));
+    }
+
+    // 3. 지면(z <= 0) 착지 및 바운스 처리
+    if (g.z <= 0) {
+      g.z = 0;
+      if (enableBounceCheckbox.checked && Math.abs(g.vz) > 90) {
+        g.vz = -g.vz * 0.45; // 탄성 계수 (높이 감쇠)
+        g.vx *= 0.65;         // 지면 마찰 (수평 속도 감쇠)
+        g.vy *= 0.65;
+        g.vRot *= 0.6;
+      } else {
+        g.vz = 0;
+        g.vx *= Math.pow(0.05, dt); // 바닥에 구르며 정지
+        g.vy *= Math.pow(0.05, dt);
+        g.vRot = 0;
+      }
+    }
+
+    // 신관 종료 시 폭발
+    if (g.fuse <= 0) {
+      createExplosion(g.x, g.y);
+      grenades.splice(i, 1);
+    }
+  }
+
+  // 폭발 이펙트 업데이트
+  for (let i = explosions.length - 1; i >= 0; i--) {
+    const ex = explosions[i];
+    ex.radius += (ex.maxRadius - ex.radius) * 12 * dt;
+    ex.alpha -= 2.2 * dt;
+
+    for (const p of ex.particles) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.92;
+      p.vy *= 0.92;
+      p.life -= 2.0 * dt;
+    }
+
+    if (ex.alpha <= 0) {
+      explosions.splice(i, 1);
+    }
+  }
+}
+
+function drawGrid() {
+  ctx.strokeStyle = '#323842';
+  ctx.lineWidth = 1;
+  const step = 40;
+  for (let x = 0; x <= canvas.width; x += step) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvas.height);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= canvas.height; y += step) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+    ctx.stroke();
+  }
+}
+
+function drawTrajectoryPreview() {
+  if (!showArcCheckbox.checked) return;
+
+  const sx = player.x;
+  const sy = player.y;
+  const tx = mouse.x;
+  const ty = mouse.y;
+  const dist = Math.hypot(tx - sx, ty - sy);
+  if (dist < 10) return;
+
+  const flightTime = Math.max(0.45, Math.min(1.15, dist / 420));
+  const vx = (tx - sx) / flightTime;
+  const vy = (ty - sy) / flightTime;
+  const z0 = 18;
+  const vz = (0.5 * GRAVITY * flightTime * flightTime - z0) / flightTime;
+
+  // 지면 직선 그림자 가이드
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(tx, ty);
+  ctx.stroke();
+
+  // 공중 포물선 궤적 점선 (화면 Y좌표 = 지면 Y - 높이 Z)
+  ctx.strokeStyle = 'rgba(97, 175, 239, 0.75)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  const steps = 24;
+  for (let i = 0; i <= steps; i++) {
+    const t = (flightTime * i) / steps;
+    const px = sx + vx * t;
+    const py = sy + vy * t;
+    const pz = z0 + vz * t - 0.5 * GRAVITY * t * t;
+    const renderY = py - pz;
+    if (i === 0) ctx.moveTo(px, renderY);
+    else ctx.lineTo(px, renderY);
+  }
+  ctx.stroke();
+
+  // 목표 착탄 지점 원 표시
+  ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(224, 108, 117, 0.8)';
+  ctx.beginPath();
+  ctx.arc(tx, ty, 12, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawGrid();
+
+  // 폭발 그을음 자국
+  for (const c of craters) {
+    ctx.fillStyle = `rgba(15, 17, 21, ${c.alpha})`;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 26, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 예상 궤적
+  drawTrajectoryPreview();
+
+  // 플레이어 렌더링
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(player.x, player.y + 12, 14, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#61afef';
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 수류탄 렌더링 (높이가 낮은 것부터 그려 원근감 유지)
+  const sortedGrenades = [...grenades].sort((a, b) => a.y - b.y);
+  for (const g of sortedGrenades) {
+    // 1. 지면 그림자: 높이가 올라갈수록 그림자는 작아지고 흐려짐
+    const shadowScale = Math.max(0.35, 1 - g.z / 260);
+    const shadowAlpha = Math.max(0.15, 0.5 - g.z / 350);
+    ctx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha})`;
+    ctx.beginPath();
+    ctx.ellipse(g.x, g.y, 9 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. 수류탄 본체: 화면 Y좌표에서 높이(z)만큼 위로 올려서 그림
+    // 높이가 높을수록 카메라에 가까워지므로 크기를 약간 키움(원근 스케일)
+    const renderY = g.y - g.z;
+    const heightScale = 1 + g.z / 280;
+
+    ctx.save();
+    ctx.translate(g.x, renderY);
+    ctx.scale(heightScale, heightScale);
+    ctx.rotate(g.rotation);
+
+    // 수류탄 몸통
+    ctx.fillStyle = '#556b2f';
+    ctx.strokeStyle = '#1e2412';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 6, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 안전 손잡이 및 신관 점멸 효과
+    ctx.fillStyle = '#98c379';
+    ctx.fillRect(-3, -10, 6, 3);
+    if (g.fuse < 0.7 && Math.floor(g.fuse * 16) % 2 === 0) {
+      ctx.fillStyle = '#ff5555';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 폭발 이펙트 렌더링
+  for (const ex of explosions) {
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 184, 108, ${ex.alpha})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(ex.x, ex.y, ex.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = `rgba(255, 85, 85, ${ex.alpha * 0.35})`;
+    ctx.beginPath();
+    ctx.arc(ex.x, ex.y, ex.radius * 0.85, 0, Math.PI * 2);
+    ctx.fill();
+
+    for (const p of ex.particles) {
+      if (p.life <= 0) continue;
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
