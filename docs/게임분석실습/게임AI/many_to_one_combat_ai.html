@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>다대일 전투 AI 시뮬레이터 (토큰 & 포위 슬롯)</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+  }
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: #12151c;
+    color: #e6edf3;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Malgun Gothic", sans-serif;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #game-container {
+    flex: 1;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: radial-gradient(circle at center, #1b2230 0%, #0e1117 100%);
+  }
+  canvas {
+    border: 2px solid #2d3748;
+    border-radius: 8px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+    background-color: #161b22;
+    cursor: crosshair;
+  }
+  #sidebar {
+    width: 340px;
+    background-color: #161b22;
+    border-left: 1px solid #30363d;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+  }
+  h1 {
+    font-size: 18px;
+    margin: 0 0 4px 0;
+    color: #58a6ff;
+  }
+  p.desc {
+    font-size: 12.5px;
+    color: #8b949e;
+    margin: 0;
+    line-height: 1.45;
+  }
+  .panel {
+    background-color: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .panel-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #c9d1d9;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .control-group {
+    margin-bottom: 10px;
+  }
+  .control-group:last-child {
+    margin-bottom: 0;
+  }
+  label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #adbac7;
+    margin-bottom: 4px;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: #58a6ff;
+  }
+  select, button {
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 6px;
+    border: 1px solid #30363d;
+    background-color: #21262d;
+    color: #c9d1d9;
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover, select:hover {
+    background-color: #30363d;
+  }
+  button.primary {
+    background-color: #238636;
+    border-color: #2ea043;
+    color: #ffffff;
+    font-weight: 600;
+  }
+  button.primary:hover {
+    background-color: #2ea043;
+  }
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: #adbac7;
+    margin-top: 6px;
+    cursor: pointer;
+  }
+  .checkbox-row input {
+    accent-color: #58a6ff;
+  }
+  .token-slots {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .token-badge {
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 11.5px;
+    font-weight: 700;
+    background-color: #21262d;
+    border: 1px solid #30363d;
+    color: #8b949e;
+  }
+  .token-badge.active {
+    background-color: rgba(248, 81, 73, 0.2);
+    border-color: #f85149;
+    color: #ff7b72;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: #adbac7;
+    margin-bottom: 5px;
+  }
+  .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  #hud-overlay {
+    position: absolute;
+    top: 16px;
+    left: 20px;
+    background: rgba(13, 17, 23, 0.85);
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 12.5px;
+    pointer-events: none;
+    line-height: 1.6;
+  }
+  .key {
+    display: inline-block;
+    padding: 1px 6px;
+    background: #21262d;
+    border: 1px solid #484f58;
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 11px;
+    color: #f0f6fc;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <div id="hud-overlay">
+    <div><strong>조작법</strong></div>
+    <div>이동: <span class="key">W</span> <span class="key">A</span> <span class="key">S</span> <span class="key">D</span> 또는 방향키</div>
+    <div>조준: 마우스 커서 (플레이어 정면 방향)</div>
+    <div>근접 베기 공격: <span class="key">Space</span> 또는 <span class="key">좌클릭</span></div>
+    <div>긴급 회피 대시: <span class="key">Shift</span> 또는 <span class="key">우클릭</span></div>
+  </div>
+  <canvas id="gameCanvas" width="900" height="680"></canvas>
+</div>
+
+<div id="sidebar">
+  <div>
+    <h1>다대일 전투 AI 시뮬레이터</h1>
+    <p class="desc">공격 토큰(티켓), 포위 대형 슬롯 배정, 시야 내적(Dot) & 대기 시간 가중치를 실시간으로 테스트할 수 있습니다.</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">
+      <span>공격 토큰(티켓) 현황</span>
+      <span id="token-count-label">1 / 2 사용 중</span>
+    </div>
+    <div class="token-slots" id="token-visuals"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">AI 파라미터 설정</div>
+
+    <div class="control-group">
+      <label><span>적 몬스터 수</span><span id="val-enemyCount">8마리</span></label>
+      <input type="range" id="enemyCount" min="3" max="16" value="8" />
+    </div>
+
+    <div class="control-group">
+      <label><span>동시 공격 토큰(티켓) 수</span><span id="val-maxTokens">2개</span></label>
+      <input type="range" id="maxTokens" min="1" max="5" value="2" />
+    </div>
+
+    <div class="control-group">
+      <label><span>포위 대형 모양</span></label>
+      <select id="formationType">
+        <option value="circle">원형 포위 (Circle Ring)</option>
+        <option value="semicircle">전방 반원 압박 (Front Arc)</option>
+        <option value="flank">양측면 협공 (Flanking)</option>
+        <option value="diamond">다이아몬드 대형 (Diamond)</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label><span>정면 내적(Dot) 가중치</span><span id="val-dotWeight">2.5</span></label>
+      <input type="range" id="dotWeight" min="0" max="6" step="0.5" value="2.5" />
+    </div>
+
+    <div class="control-group">
+      <label><span>대기 시간 가중치 (초당)</span><span id="val-waitWeight">0.4</span></label>
+      <input type="range" id="waitWeight" min="0" max="1.5" step="0.1" value="0.4" />
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">시각화 디버그 옵션</div>
+    <label class="checkbox-row"><input type="checkbox" id="showSlots" checked /> 포위 지정 위치(슬롯) 및 연결선 표시</label>
+    <label class="checkbox-row"><input type="checkbox" id="showScores" checked /> AI 우선순위 점수 & 대기시간 표시</label>
+    <label class="checkbox-row"><input type="checkbox" id="showCone" checked /> 플레이어 정면 내적(시야) 부채꼴 표시</label>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">상태 범례</div>
+    <div class="legend-item"><span class="dot" style="background:#3fb950;"></span> 플레이어 (체력: <span id="player-hp-text">100</span>)</div>
+    <div class="legend-item"><span class="dot" style="background:#f85149;"></span> 공격 티켓 보유 AI (돌진/공격)</div>
+    <div class="legend-item"><span class="dot" style="background:#d29922;"></span> 공격 준비 / 쿨다운 회복 중</div>
+    <div class="legend-item"><span class="dot" style="background:#58a6ff;"></span> 대기 AI (포위 슬롯 위치 유지)</div>
+  </div>
+
+  <button class="primary" id="resetBtn">전투 초기화 / 리스폰</button>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// UI 요소
+const ui = {
+  enemyCount: document.getElementById("enemyCount"),
+  maxTokens: document.getElementById("maxTokens"),
+  formationType: document.getElementById("formationType"),
+  dotWeight: document.getElementById("dotWeight"),
+  waitWeight: document.getElementById("waitWeight"),
+  showSlots: document.getElementById("showSlots"),
+  showScores: document.getElementById("showScores"),
+  showCone: document.getElementById("showCone"),
+  resetBtn: document.getElementById("resetBtn"),
+  tokenVisuals: document.getElementById("token-visuals"),
+  tokenCountLabel: document.getElementById("token-count-label"),
+  playerHpText: document.getElementById("player-hp-text"),
+  valEnemyCount: document.getElementById("val-enemyCount"),
+  valMaxTokens: document.getElementById("val-maxTokens"),
+  valDotWeight: document.getElementById("val-dotWeight"),
+  valWaitWeight: document.getElementById("val-waitWeight")
+};
+
+// 입력 상태
+const keys = {};
+const mouse = { x: canvas.width / 2, y: canvas.height / 2 };
+
+window.addEventListener("keydown", (e) => {
+  keys[e.code] = true;
+  if (e.code === "Space") {
+    e.preventDefault();
+    playerAttack();
+  }
+  if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+    playerDash();
+  }
+});
+window.addEventListener("keyup", (e) => {
+  keys[e.code] = false;
+});
+canvas.addEventListener("mousemove", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+});
+canvas.addEventListener("mousedown", (e) => {
+  if (e.button === 0) playerAttack();
+  if (e.button === 2) playerDash();
+});
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// 게임 상태
+let player;
+let enemies = [];
+let particles = [];
+let floatingTexts = [];
+let formationSlots = [];
+let tokenReassignTimer = 0;
+
+function initGame() {
+  player = {
+    x: canvas.width / 2,
+    y: canvas.height / 2,
+    radius: 18,
+    speed: 230,
+    angle: 0,
+    hp: 100,
+    maxHp: 100,
+    attackCooldown: 0,
+    attackSwingTimer: 0,
+    dashCooldown: 0,
+    dashTimer: 0,
+    dashDirX: 0,
+    dashDirY: 0,
+    invulnTimer: 0
+  };
+
+  enemies = [];
+  particles = [];
+  floatingTexts = [];
+  const count = parseInt(ui.enemyCount.value, 10);
+
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count;
+    const dist = 260 + Math.random() * 60;
+    enemies.push({
+      id: i + 1,
+      x: player.x + Math.cos(angle) * dist,
+      y: player.y + Math.sin(angle) * dist,
+      vx: 0,
+      vy: 0,
+      radius: 16,
+      speed: 145 + Math.random() * 20,
+      hp: 60,
+      maxHp: 60,
+      hasToken: false,
+      state: "POSITIONING", // POSITIONING, APPROACHING, WINDUP, ATTACKING, RECOVERING
+      stateTimer: 0,
+      waitTime: Math.random() * 2.0, // 초기 대기 시간 편차
+      assignedSlotIndex: -1,
+      priorityScore: 0,
+      dotValue: 0,
+      hitFlash: 0
+    });
+  }
+  ui.playerHpText.textContent = player.hp;
+}
+
+// 플레이어 공격
+function playerAttack() {
+  if (player.attackCooldown > 0 || player.hp <= 0) return;
+  player.attackCooldown = 0.42;
+  player.attackSwingTimer = 0.18;
+
+  const attackRange = 88;
+  const attackArc = Math.PI * 0.65;
+
+  enemies.forEach((enemy) => {
+    const dx = enemy.x - player.x;
+    const dy = enemy.y - player.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= attackRange + enemy.radius) {
+      const angleToEnemy = Math.atan2(dy, dx);
+      let diff = angleToEnemy - player.angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+
+      if (Math.abs(diff) <= attackArc / 2) {
+        enemy.hp -= 25;
+        enemy.hitFlash = 0.15;
+        // 넉백
+        const nx = dx / (dist || 1);
+        const ny = dy / (dist || 1);
+        enemy.x += nx * 28;
+        enemy.y += ny * 28;
+
+        // 공격 중이었다면 티켓 반납 및 경직
+        if (enemy.hasToken) {
+          enemy.hasToken = false;
+          enemy.state = "RECOVERING";
+          enemy.stateTimer = 0.7;
+          addFloatingText(enemy.x, enemy.y - 24, "공격 차단! (토큰 반납)", "#ff7b72");
+        } else {
+          addFloatingText(enemy.x, enemy.y - 20, "-25", "#f0f6fc");
+        }
+        spawnParticles(enemy.x, enemy.y, "#f85149", 8);
+      }
+    }
+  });
+
+  // 사망한 적 제거
+  enemies = enemies.filter((e) => e.hp > 0);
+  if (enemies.length === 0) {
+    addFloatingText(player.x, player.y - 40, "모든 적 처치! 자동 리스폰", "#3fb950");
+    setTimeout(initGame, 1200);
+  }
+}
+
+// 플레이어 대시
+function playerDash() {
+  if (player.dashCooldown > 0 || player.hp <= 0) return;
+  let mx = 0, my = 0;
+  if (keys["KeyW"] || keys["ArrowUp"]) my -= 1;
+  if (keys["KeyS"] || keys["ArrowDown"]) my += 1;
+  if (keys["KeyA"] || keys["ArrowLeft"]) mx -= 1;
+  if (keys["KeyD"] || keys["ArrowRight"]) mx += 1;
+
+  if (mx === 0 && my === 0) {
+    mx = Math.cos(player.angle);
+    my = Math.sin(player.angle);
+  } else {
+    const len = Math.hypot(mx, my);
+    mx /= len;
+    my /= len;
+  }
+
+  player.dashDirX = mx;
+  player.dashDirY = my;
+  player.dashTimer = 0.16;
+  player.dashCooldown = 1.0;
+  player.invulnTimer = 0.25;
+  spawnParticles(player.x, player.y, "#58a6ff", 10);
+}
+
+// 1. 포위 대형 슬롯 좌표 생성
+function computeFormationSlots(count) {
+  const type = ui.formationType.value;
+  const slots = [];
+  const baseRadius = 175;
+  const forwardAngle = player.angle;
+
+  if (count <= 0) return slots;
+
+  for (let i = 0; i < count; i++) {
+    let angle = 0;
+    let radius = baseRadius;
+
+    if (type === "circle") {
+      angle = forwardAngle + (Math.PI * 2 * i) / count;
+    } else if (type === "semicircle") {
+      // 플레이어 정면 기준 -110도 ~ +110도 부채꼴 배치
+      const spread = Math.PI * 1.25;
+      const t = count === 1 ? 0.5 : i / (count - 1);
+      angle = forwardAngle - spread / 2 + spread * t;
+    } else if (type === "flank") {
+      // 좌측면 / 우측면으로 나뉘어 배치
+      const side = i % 2 === 0 ? 1 : -1;
+      const idxInSide = Math.floor(i / 2);
+      const sideCount = Math.ceil(count / 2);
+      const offset = sideCount === 1 ? 0 : (idxInSide / (sideCount - 1) - 0.5) * 0.9;
+      angle = forwardAngle + side * (Math.PI * 0.55 + offset);
+    } else if (type === "diamond") {
+      const cardinal = i % 4;
+      const layer = Math.floor(i / 4);
+      angle = forwardAngle + (Math.PI / 2) * cardinal + (layer * 0.22);
+      radius = baseRadius + layer * 48;
+    }
+
+    // 캔버스 경계 안쪽으로 클램핑
+    let sx = player.x + Math.cos(angle) * radius;
+    let sy = player.y + Math.sin(angle) * radius;
+    sx = Math.max(40, Math.min(canvas.width - 40, sx));
+    sy = Math.max(40, Math.min(canvas.height - 40, sy));
+
+    slots.push({ x: sx, y: sy, occupiedBy: null });
+  }
+  return slots;
+}
+
+// 2. 각 비공격 AI에게 가장 적합한(가장 가까운) 슬롯 배정 (헝가리안 근사 그리디 매칭)
+function assignBestSlots(waitingEnemies, slots) {
+  waitingEnemies.forEach((e) => (e.assignedSlotIndex = -1));
+  const pairs = [];
+
+  for (let ei = 0; ei < waitingEnemies.length; ei++) {
+    for (let si = 0; si < slots.length; si++) {
+      const dist = Math.hypot(waitingEnemies[ei].x - slots[si].x, waitingEnemies[ei].y - slots[si].y);
+      pairs.push({ ei, si, dist });
+    }
+  }
+
+  // 거리가 가장 짧은 쌍부터 배정하여 동선 겹침 최소화
+  pairs.sort((a, b) => a.dist - b.dist);
+
+  const usedEnemies = new Set();
+  const usedSlots = new Set();
+
+  for (const p of pairs) {
+    if (!usedEnemies.has(p.ei) && !usedSlots.has(p.si)) {
+      usedEnemies.add(p.ei);
+      usedSlots.add(p.si);
+      waitingEnemies[p.ei].assignedSlotIndex = p.si;
+      slots[p.si].occupiedBy = waitingEnemies[p.ei].id;
+    }
+  }
+}
+
+// 3. 가중치 기반 공격 토큰(티켓) 분배 시스템
+function updateAttackTokens(dt) {
+  const maxTokens = parseInt(ui.maxTokens.value, 10);
+  const dotWeight = parseFloat(ui.dotWeight.value);
+  const waitWeight = parseFloat(ui.waitWeight.value);
+
+  // 플레이어가 바라보는 단위 벡터
+  const pDirX = Math.cos(player.angle);
+  const pDirY = Math.sin(player.angle);
+
+  let activeTokenCount = 0;
+
+  // 각 AI의 우선순위 점수 계산
+  enemies.forEach((e) => {
+    if (e.hasToken) {
+      activeTokenCount++;
+    } else if (e.state === "POSITIONING") {
+      e.waitTime += dt;
+    }
+
+    // 플레이어 -> 몬스터 방향 벡터
+    const dx = e.x - player.x;
+    const dy = e.y - player.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const dirToEnemyX = dx / dist;
+    const dirToEnemyY = dy / dist;
+
+    // 내적(Dot Product): -1(등 뒤) ~ +1(정면)
+    const dot = pDirX * dirToEnemyX + pDirY * dirToEnemyY;
+    e.dotValue = dot;
+
+    // 정면일수록 높은 점수 (dot을 0~2 범위로 정규화 후 가중치 곱)
+    const frontScore = (dot + 1.0) * dotWeight;
+    // 오래 기다린 몬스터일수록 높은 점수
+    const waitScore = e.waitTime * waitWeight;
+    // 너무 멀리 있으면 약간의 감점
+    const distPenalty = Math.max(0, (dist - 200) * 0.005);
+
+    e.priorityScore = frontScore + waitScore - distPenalty;
+  });
+
+  // 남은 토큰이 있다면 점수가 가장 높은 대기 AI에게 발급
+  if (activeTokenCount < maxTokens) {
+    const candidates = enemies
+      .filter((e) => !e.hasToken && e.state === "POSITIONING")
+      .sort((a, b) => b.priorityScore - a.priorityScore);
+
+    const needed = maxTokens - activeTokenCount;
+    for (let i = 0; i < Math.min(needed, candidates.length); i++) {
+      const chosen = candidates[i];
+      chosen.hasToken = true;
+      chosen.state = "APPROACHING";
+      chosen.waitTime = 0; // 대기 시간 초기화
+      addFloatingText(chosen.x, chosen.y - 26, "티켓 획득!", "#ffa657");
+    }
+  }
+
+  // UI 토큰 슬롯 갱신
+  ui.tokenCountLabel.textContent = `${activeTokenCount} / ${maxTokens} 사용 중`;
+  let badgesHtml = "";
+  const tokenHolders = enemies.filter((e) => e.hasToken);
+  for (let i = 0; i < maxTokens; i++) {
+    if (i < tokenHolders.length) {
+      badgesHtml += `<div class="token-badge active">티켓 #${i + 1} → AI #${tokenHolders[i].id}</div>`;
+    } else {
+      badgesHtml += `<div class="token-badge">티켓 #${i + 1} (대기중)</div>`;
+    }
+  }
+  ui.tokenVisuals.innerHTML = badgesHtml;
+}
+
+// 메인 업데이트 루프
+function update(dt) {
+  if (player.hp <= 0) return;
+
+  // 플레이어 이동 & 회전
+  player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+  if (player.attackCooldown > 0) player.attackCooldown -= dt;
+  if (player.attackSwingTimer > 0) player.attackSwingTimer -= dt;
+  if (player.dashCooldown > 0) player.dashCooldown -= dt;
+  if (player.invulnTimer > 0) player.invulnTimer -= dt;
+
+  if (player.dashTimer > 0) {
+    player.dashTimer -= dt;
+    player.x += player.dashDirX * 580 * dt;
+    player.y += player.dashDirY * 580 * dt;
+  } else {
+    let mx = 0, my = 0;
+    if (keys["KeyW"] || keys["ArrowUp"]) my -= 1;
+    if (keys["KeyS"] || keys["ArrowDown"]) my += 1;
+    if (keys["KeyA"] || keys["ArrowLeft"]) mx -= 1;
+    if (keys["KeyD"] || keys["ArrowRight"]) mx += 1;
+    if (mx !== 0 || my !== 0) {
+      const len = Math.hypot(mx, my);
+      player.x += (mx / len) * player.speed * dt;
+      player.y += (my / len) * player.speed * dt;
+    }
+  }
+  player.x = Math.max(player.radius + 10, Math.min(canvas.width - player.radius - 10, player.x));
+  player.y = Math.max(player.radius + 10, Math.min(canvas.height - player.radius - 10, player.y));
+
+  // 공격 토큰 갱신
+  updateAttackTokens(dt);
+
+  // 토큰이 없는 대기 AI들만 포위 대형 슬롯 배정
+  const waitingEnemies = enemies.filter((e) => !e.hasToken && e.state === "POSITIONING");
+  formationSlots = computeFormationSlots(waitingEnemies.length);
+  assignBestSlots(waitingEnemies, formationSlots);
+
+  // 각 적 AI 행동 처리
+  enemies.forEach((e) => {
+    if (e.hitFlash > 0) e.hitFlash -= dt;
+
+    const dxToPlayer = player.x - e.x;
+    const dyToPlayer = player.y - e.y;
+    const distToPlayer = Math.hypot(dxToPlayer, dyToPlayer) || 1;
+
+    let desiredVx = 0;
+    let desiredVy = 0;
+
+    if (e.hasToken) {
+      // [토큰 보유 AI: 공격 시퀀스 실행]
+      if (e.state === "APPROACHING") {
+        if (distToPlayer > 46) {
+          desiredVx = (dxToPlayer / distToPlayer) * (e.speed * 1.35);
+          desiredVy = (dyToPlayer / distToPlayer) * (e.speed * 1.35);
+        } else {
+          // 공격 선딜레이(예비 동작) 진입
+          e.state = "WINDUP";
+          e.stateTimer = 0.45;
+        }
+      } else if (e.state === "WINDUP") {
+        e.stateTimer -= dt;
+        // 플레이어 쪽을 바라보며 살짝 뒤로 웅크리는 느낌
+        desiredVx = -(dxToPlayer / distToPlayer) * 20;
+        desiredVy = -(dyToPlayer / distToPlayer) * 20;
+        if (e.stateTimer <= 0) {
+          e.state = "ATTACKING";
+          e.stateTimer = 0.16;
+          e.attackDirX = dxToPlayer / distToPlayer;
+          e.attackDirY = dyToPlayer / distToPlayer;
+          e.hasDealtDamage = false;
+        }
+      } else if (e.state === "ATTACKING") {
+        e.stateTimer -= dt;
+        desiredVx = e.attackDirX * 420;
+        desiredVy = e.attackDirY * 420;
+
+        // 플레이어 피격 판정
+        if (!e.hasDealtDamage && distToPlayer <= e.radius + player.radius + 10) {
+          e.hasDealtDamage = true;
+          if (player.invulnTimer <= 0) {
+            player.hp = Math.max(0, player.hp - 12);
+            ui.playerHpText.textContent = player.hp;
+            spawnParticles(player.x, player.y, "#ff7b72", 12);
+            addFloatingText(player.x, player.y - 25, "-12", "#f85149");
+            if (player.hp === 0) {
+              addFloatingText(player.x, player.y - 45, "플레이어 쓰러짐! (자동 부활)", "#f85149");
+              setTimeout(initGame, 1500);
+            }
+          } else {
+            addFloatingText(player.x, player.y - 25, "회피 성공!", "#58a6ff");
+          }
+        }
+
+        if (e.stateTimer <= 0) {
+          // 공격 종료 -> 토큰 반납 후 후퇴 쿨다운
+          e.hasToken = false;
+          e.state = "RECOVERING";
+          e.stateTimer = 0.85;
+        }
+      }
+    } else {
+      // [토큰 미보유 AI]
+      if (e.state === "RECOVERING") {
+        e.stateTimer -= dt;
+        // 공격 후 원래 포위 거리로 살짝 물러남
+        desiredVx = -(dxToPlayer / distToPlayer) * (e.speed * 0.9);
+        desiredVy = -(dyToPlayer / distToPlayer) * (e.speed * 0.9);
+        if (e.stateTimer <= 0) {
+          e.state = "POSITIONING";
+        }
+      } else if (e.state === "POSITIONING" && e.assignedSlotIndex !== -1) {
+        const slot = formationSlots[e.assignedSlotIndex];
+        if (slot) {
+          const sdx = slot.x - e.x;
+          const sdy = slot.y - e.y;
+          const sdist = Math.hypot(sdx, sdy);
+          if (sdist > 6) {
+            const moveSpeed = Math.min(e.speed, sdist * 4.5);
+            desiredVx = (sdx / sdist) * moveSpeed;
+            desiredVy = (sdy / sdist) * moveSpeed;
+          }
+        }
+      }
+    }
+
+    // 4. AI 간 뭉침 방지 분리(Separation) 스티어링 힘 추가
+    let sepX = 0;
+    let sepY = 0;
+    enemies.forEach((other) => {
+      if (e === other) return;
+      const odx = e.x - other.x;
+      const ody = e.y - other.y;
+      const odist = Math.hypot(odx, ody);
+      const minSep = e.radius + other.radius + 14;
+      if (odist > 0 && odist < minSep) {
+        const force = ((minSep - odist) / minSep) * 180;
+        sepX += (odx / odist) * force;
+        sepY += (ody / odist) * force;
+      }
+    });
+
+    e.x += (desiredVx + sepX) * dt;
+    e.y += (desiredVy + sepY) * dt;
+
+    // 캔버스 경계 유지
+    e.x = Math.max(e.radius + 8, Math.min(canvas.width - e.radius - 8, e.x));
+    e.y = Math.max(e.radius + 8, Math.min(canvas.height - e.radius - 8, e.y));
+  });
+
+  // 파티클 & 플로팅 텍스트 업데이트
+  particles.forEach((p) => {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+  });
+  particles = particles.filter((p) => p.life > 0);
+
+  floatingTexts.forEach((ft) => {
+    ft.y -= 28 * dt;
+    ft.life -= dt;
+  });
+  floatingTexts = floatingTexts.filter((ft) => ft.life > 0);
+}
+
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = 60 + Math.random() * 140;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      color,
+      life: 0.3 + Math.random() * 0.2
+    });
+  }
+}
+
+function addFloatingText(x, y, text, color) {
+  floatingTexts.push({ x, y, text, color, life: 0.9 });
+}
+
+// 렌더링 루프
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 배경 그리드
+  ctx.strokeStyle = "#1f242c";
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 45) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvas.height);
+    ctx.stroke();
+  }
+  for (let y = 0; y < canvas.height; y += 45) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+    ctx.stroke();
+  }
+
+  // 플레이어 시야 내적(Dot) 정면 부채꼴 표시
+  if (ui.showCone.checked) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.arc(player.x, player.y, 260, player.angle - Math.PI / 3, player.angle + Math.PI / 3);
+    ctx.closePath();
+    const grad = ctx.createRadialGradient(player.x, player.y, 20, player.x, player.y, 260);
+    grad.addColorStop(0, "rgba(63, 185, 80, 0.16)");
+    grad.addColorStop(1, "rgba(63, 185, 80, 0.0)");
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 포위 지정 슬롯 및 배정 연결선 표시
+  if (ui.showSlots.checked) {
+    formationSlots.forEach((slot) => {
+      ctx.beginPath();
+      ctx.arc(slot.x, slot.y, 6, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(88, 166, 255, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    });
+
+    enemies.forEach((e) => {
+      if (!e.hasToken && e.state === "POSITIONING" && e.assignedSlotIndex !== -1) {
+        const slot = formationSlots[e.assignedSlotIndex];
+        if (slot) {
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.lineTo(slot.x, slot.y);
+          ctx.strokeStyle = "rgba(88, 166, 255, 0.25)";
+          ctx.setLineDash([4, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+    });
+  }
+
+  // 플레이어 근접 공격 이펙트
+  if (player.attackSwingTimer > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.arc(player.x, player.y, 88, player.angle - Math.PI * 0.325, player.angle + Math.PI * 0.325);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 플레이어 렌더링
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.rotate(player.angle);
+  ctx.beginPath();
+  ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+  ctx.fillStyle = player.invulnTimer > 0 ? "#79c0ff" : "#3fb950";
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+
+  // 정면 방향 지시 화살표
+  ctx.beginPath();
+  ctx.moveTo(player.radius + 10, 0);
+  ctx.lineTo(player.radius - 2, -7);
+  ctx.lineTo(player.radius - 2, 7);
+  ctx.closePath();
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  ctx.restore();
+
+  // 적 AI 렌더링
+  enemies.forEach((e) => {
+    const angleToPlayer = Math.atan2(player.y - e.y, player.x - e.x);
+
+    // 토큰 보유 AI 외곽 링 강조
+    if (e.hasToken) {
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.radius + 6, 0, Math.PI * 2);
+      ctx.strokeStyle = e.state === "WINDUP" ? "#ffa657" : "#f85149";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.rotate(angleToPlayer);
+
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+    if (e.hitFlash > 0) {
+      ctx.fillStyle = "#ffffff";
+    } else if (e.hasToken) {
+      ctx.fillStyle = e.state === "WINDUP" ? "#d29922" : "#f85149";
+    } else if (e.state === "RECOVERING") {
+      ctx.fillStyle = "#8b949e";
+    } else {
+      ctx.fillStyle = "#58a6ff";
+    }
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#0d1117";
+    ctx.stroke();
+
+    // 바라보는 방향 표시
+    ctx.beginPath();
+    ctx.moveTo(e.radius + 5, 0);
+    ctx.lineTo(e.radius - 3, -4);
+    ctx.lineTo(e.radius - 3, 4);
+    ctx.closePath();
+    ctx.fillStyle = "#e6edf3";
+    ctx.fill();
+    ctx.restore();
+
+    // AI ID 및 체력바
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`#${e.id}`, e.x, e.y + 4);
+
+    // 체력바
+    const hpRatio = Math.max(0, e.hp / e.maxHp);
+    ctx.fillStyle = "#21262d";
+    ctx.fillRect(e.x - 16, e.y - e.radius - 10, 32, 4);
+    ctx.fillStyle = e.hasToken ? "#f85149" : "#3fb950";
+    ctx.fillRect(e.x - 16, e.y - e.radius - 10, 32 * hpRatio, 4);
+
+    // 디버그 점수 & 대기 시간 표시
+    if (ui.showScores.checked) {
+      ctx.font = "10.5px monospace";
+      ctx.fillStyle = e.hasToken ? "#ff7b72" : "#adbac7";
+      const label = e.hasToken
+        ? `[공격권: ${e.state}]`
+        : `점수:${e.priorityScore.toFixed(1)} (대기:${e.waitTime.toFixed(1)}s)`;
+      ctx.fillText(label, e.x, e.y + e.radius + 14);
+    }
+  });
+
+  // 파티클 & 플로팅 텍스트 렌더링
+  particles.forEach((p) => {
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+  });
+
+  floatingTexts.forEach((ft) => {
+    ctx.font = "bold 13px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+  });
+}
+
+// 슬라이더 라벨 동기화
+ui.enemyCount.addEventListener("input", () => {
+  ui.valEnemyCount.textContent = `${ui.enemyCount.value}마리`;
+  initGame();
+});
+ui.maxTokens.addEventListener("input", () => {
+  ui.valMaxTokens.textContent = `${ui.maxTokens.value}개`;
+});
+ui.dotWeight.addEventListener("input", () => {
+  ui.valDotWeight.textContent = ui.dotWeight.value;
+});
+ui.waitWeight.addEventListener("input", () => {
+  ui.valWaitWeight.textContent = ui.waitWeight.value;
+});
+ui.resetBtn.addEventListener("click", initGame);
+
+// 게임 루프 시작
+initGame();
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

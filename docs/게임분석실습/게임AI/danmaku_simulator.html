@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>모듈형 탄막 시스템 시뮬레이터</title>
+    <style>
+        body {
+            background-color: #121218;
+            color: #e0e0e0;
+            font-family: 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 20px;
+            padding: 20px;
+            margin: 0;
+        }
+        canvas {
+            background-color: #1a1a24;
+            border: 2px solid #3a3a4a;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            cursor: crosshair;
+        }
+        .controls {
+            width: 340px;
+            background-color: #1e1e28;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #3a3a4a;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        h2, h3 {
+            margin: 0 0 8px 0;
+            color: #ff6b8b;
+            font-size: 1.1em;
+            border-bottom: 1px solid #333;
+            padding-bottom: 5px;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            background: #252532;
+            padding: 10px;
+            border-radius: 6px;
+        }
+        label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.9em;
+        }
+        select, input[type="number"], input[type="range"] {
+            background: #121218;
+            color: #fff;
+            border: 1px solid #444;
+            border-radius: 4px;
+            padding: 4px;
+        }
+        input[type="number"] { width: 70px; }
+        .presets {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+        button {
+            background-color: #3a3a4a;
+            color: white;
+            border: none;
+            padding: 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.85em;
+            transition: background 0.2s;
+        }
+        button:hover { background-color: #ff6b8b; }
+        button.action-btn {
+            background-color: #ff4769;
+            font-weight: bold;
+            font-size: 1em;
+            padding: 10px;
+        }
+        button.action-btn:hover { background-color: #ff6b8b; }
+        .info {
+            font-size: 0.8em;
+            color: #aaa;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas" width="600" height="750"></canvas>
+
+    <div class="controls">
+        <h2>모듈형 탄막 시뮬레이터</h2>
+        <div class="info">
+            * <b>마우스 이동</b>으로 파란색 플레이어 기체를 조종하여 조준(Aim) 패턴을 테스트할 수 있습니다.
+        </div>
+
+        <div class="control-group">
+            <h3>추천 패턴 프리셋</h3>
+            <div class="presets">
+                <button onclick="applyPreset('spiral')">1. 기본 나선 (제시됨)</button>
+                <button onclick="applyPreset('aimShot')">2. 조준 산탄</button>
+                <button onclick="applyPreset('wave')">3. 뱀파이어 웨이브</button>
+                <button onclick="applyPreset('accel')">4. 회오리 가속탄</button>
+                <button onclick="applyPreset('curve')">5. 휜 칼날 (커브)</button>
+                <button onclick="applyPreset('flower')">6. 꽃잎 만개 (감속)</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <h3>1. 배치 (Formation)</h3>
+            <label>형태:
+                <select id="formation">
+                    <option value="ring">Ring (원형)</option>
+                    <option value="fan">Fan (부채꼴)</option>
+                </select>
+            </label>
+            <label>발사 개수 (n): <input type="number" id="count" value="5" min="1" max="50"></label>
+            <label>부채꼴 각도 (Fan 전용): <input type="number" id="fanAngle" value="60" min="5" max="360"></label>
+        </div>
+
+        <div class="control-group">
+            <h3>2. 각도 제어 (Angle Control)</h3>
+            <label>모드:
+                <select id="angleMode">
+                    <option value="spin">Spin (회전)</option>
+                    <option value="wave">Wave (흔들림)</option>
+                    <option value="aim">Aim (플레이어 조준)</option>
+                </select>
+            </label>
+            <label>회전 속도 w (도/초): <input type="number" id="spinSpeed" value="90"></label>
+            <label>흔들림 폭 A (도): <input type="number" id="waveAmp" value="30"></label>
+            <label>흔들림 주기 f (Hz): <input type="number" id="waveFreq" value="0.6" step="0.1"></label>
+        </div>
+
+        <div class="control-group">
+            <h3>3. 탄 움직임 (Bullet Movement)</h3>
+            <label>초기 속도: <input type="number" id="speed" value="220"></label>
+            <label>가속도 (초당): <input type="number" id="accel" value="0"></label>
+            <label>휘어짐 (도/초): <input type="number" id="curve" value="0"></label>
+        </div>
+
+        <div class="control-group">
+            <h3>4. 발사 타이밍 (Timing)</h3>
+            <label>발사 방식:
+                <select id="fireMode">
+                    <option value="every">Every (일정 간격)</option>
+                    <option value="burst">Burst (한번에 연사)</option>
+                </select>
+            </label>
+            <label>발사 간격 (초): <input type="number" id="interval" value="0.08" step="0.01" min="0.02"></label>
+            <label>Burst 횟수: <input type="number" id="burstCount" value="3" min="1" max="20"></label>
+            <label>Burst 쿨타임 (초): <input type="number" id="burstCooldown" value="1.5" step="0.1"></label>
+        </div>
+
+        <button class="action-btn" onclick="clearBullets()">화면 탄막 초기화</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const boss = { x: canvas.width / 2, y: 160, radius: 22 };
+        const player = { x: canvas.width / 2, y: 620, radius: 8 };
+
+        let bullets = [];
+        let lastTime = performance.now();
+        let totalTime = 0;
+
+        let fireTimer = 0;
+        let currentSpinAngle = 0;
+        let burstRemaining = 0;
+        let cooldownTimer = 0;
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            player.x = e.clientX - rect.left;
+            player.y = e.clientY - rect.top;
+        });
+
+        function getParams() {
+            return {
+                formation: document.getElementById('formation').value,
+                count: parseInt(document.getElementById('count').value) || 1,
+                fanAngle: parseFloat(document.getElementById('fanAngle').value) || 60,
+                angleMode: document.getElementById('angleMode').value,
+                spinSpeed: parseFloat(document.getElementById('spinSpeed').value) || 0,
+                waveAmp: parseFloat(document.getElementById('waveAmp').value) || 0,
+                waveFreq: parseFloat(document.getElementById('waveFreq').value) || 0.6,
+                speed: parseFloat(document.getElementById('speed').value) || 100,
+                accel: parseFloat(document.getElementById('accel').value) || 0,
+                curve: parseFloat(document.getElementById('curve').value) || 0,
+                fireMode: document.getElementById('fireMode').value,
+                interval: Math.max(0.01, parseFloat(document.getElementById('interval').value) || 0.1),
+                burstCount: parseInt(document.getElementById('burstCount').value) || 1,
+                burstCooldown: parseFloat(document.getElementById('burstCooldown').value) || 1.0
+            };
+        }
+
+        function applyPreset(type) {
+            clearBullets();
+            const setVal = (id, val) => document.getElementById(id).value = val;
+
+            if (type === 'spiral') {
+                setVal('formation', 'ring'); setVal('count', 5);
+                setVal('angleMode', 'spin'); setVal('spinSpeed', 90);
+                setVal('speed', 220); setVal('accel', 0); setVal('curve', 0);
+                setVal('fireMode', 'every'); setVal('interval', 0.08);
+            } else if (type === 'aimShot') {
+                setVal('formation', 'fan'); setVal('count', 5); setVal('fanAngle', 45);
+                setVal('angleMode', 'aim');
+                setVal('speed', 320); setVal('accel', 0); setVal('curve', 0);
+                setVal('fireMode', 'burst'); setVal('interval', 0.1); setVal('burstCount', 3); setVal('burstCooldown', 1.2);
+            } else if (type === 'wave') {
+                setVal('formation', 'ring'); setVal('count', 10);
+                setVal('angleMode', 'wave'); setVal('waveAmp', 35); setVal('waveFreq', 0.6);
+                setVal('speed', 200); setVal('accel', 0); setVal('curve', 0);
+                setVal('fireMode', 'every'); setVal('interval', 0.1);
+            } else if (type === 'accel') {
+                setVal('formation', 'ring'); setVal('count', 6);
+                setVal('angleMode', 'spin'); setVal('spinSpeed', 120);
+                setVal('speed', 80); setVal('accel', 180); setVal('curve', 0);
+                setVal('fireMode', 'every'); setVal('interval', 0.07);
+            } else if (type === 'curve') {
+                setVal('formation', 'fan'); setVal('count', 7); setVal('fanAngle', 70);
+                setVal('angleMode', 'aim');
+                setVal('speed', 260); setVal('accel', 0); setVal('curve', 45);
+                setVal('fireMode', 'burst'); setVal('interval', 0.15); setVal('burstCount', 2); setVal('burstCooldown', 1.5);
+            } else if (type === 'flower') {
+                setVal('formation', 'ring'); setVal('count', 16);
+                setVal('angleMode', 'spin'); setVal('spinSpeed', 18);
+                setVal('speed', 260); setVal('accel', -90); setVal('curve', 15);
+                setVal('fireMode', 'every'); setVal('interval', 0.25);
+            }
+        }
+
+        function clearBullets() {
+            bullets = [];
+            burstRemaining = 0;
+            cooldownTimer = 0;
+        }
+
+        function spawnBullets(p) {
+            let baseAngle = 90;
+
+            if (p.angleMode === 'spin') {
+                baseAngle = currentSpinAngle;
+            } else if (p.angleMode === 'wave') {
+                baseAngle = 90 + Math.sin(totalTime * Math.PI * 2 * p.waveFreq) * p.waveAmp;
+            } else if (p.angleMode === 'aim') {
+                const rad = Math.atan2(player.y - boss.y, player.x - boss.x);
+                baseAngle = rad * (180 / Math.PI);
+            }
+
+            for (let i = 0; i < p.count; i++) {
+                let angle = baseAngle;
+                if (p.formation === 'ring') {
+                    angle += (360 / p.count) * i;
+                } else if (p.formation === 'fan') {
+                    if (p.count > 1) {
+                        const startAngle = baseAngle - p.fanAngle / 2;
+                        const step = p.fanAngle / (p.count - 1);
+                        angle = startAngle + step * i;
+                    }
+                }
+
+                bullets.push({
+                    x: boss.x,
+                    y: boss.y,
+                    angle: angle,
+                    speed: p.speed,
+                    accel: p.accel,
+                    curve: p.curve,
+                    radius: 5
+                });
+            }
+        }
+
+        function update(dt) {
+            totalTime += dt;
+            const p = getParams();
+
+            currentSpinAngle = (currentSpinAngle + p.spinSpeed * dt) % 360;
+
+            if (p.fireMode === 'every') {
+                fireTimer += dt;
+                if (fireTimer >= p.interval) {
+                    fireTimer -= p.interval;
+                    spawnBullets(p);
+                }
+            } else if (p.fireMode === 'burst') {
+                if (cooldownTimer > 0) {
+                    cooldownTimer -= dt;
+                    if (cooldownTimer <= 0) {
+                        burstRemaining = p.burstCount;
+                        fireTimer = p.interval;
+                    }
+                } else if (burstRemaining <= 0) {
+                    burstRemaining = p.burstCount;
+                    fireTimer = p.interval;
+                }
+
+                if (burstRemaining > 0) {
+                    fireTimer += dt;
+                    if (fireTimer >= p.interval) {
+                        fireTimer -= p.interval;
+                        spawnBullets(p);
+                        burstRemaining--;
+                        if (burstRemaining <= 0) {
+                            cooldownTimer = p.burstCooldown;
+                        }
+                    }
+                }
+            }
+
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                let b = bullets[i];
+                b.speed += b.accel * dt;
+                if (b.speed < 20) b.speed = 20;
+                b.angle += b.curve * dt;
+
+                const rad = b.angle * (Math.PI / 180);
+                b.x += Math.cos(rad) * b.speed * dt;
+                b.y += Math.sin(rad) * b.speed * dt;
+
+                if (b.x < -50 || b.x > canvas.width + 50 || b.y < -50 || b.y > canvas.height + 50) {
+                    bullets.splice(i, 1);
+                }
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.beginPath();
+            ctx.arc(boss.x, boss.y, boss.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#ff4769';
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#4da6ff';
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffd166';
+            for (let b of bullets) {
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.fillStyle = '#888';
+            ctx.font = '12px sans-serif';
+            ctx.fillText(`Active Bullets: ${bullets.length}`, 15, 25);
+        }
+
+        function loop(now) {
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+            update(dt);
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        requestAnimationFrame(loop);
+    </script>
+</body>
+</html>

@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>3D 방향성 근접 전투 & 다대일 AI 시뮬레이터 (Mount & Blade / KCD 스타일)</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+  }
+  body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #0d1117;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Malgun Gothic", sans-serif;
+    color: #e6edf3;
+  }
+  #canvas-container {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+  }
+  /* 중앙 4방향 전투 로제트 (마운트앤블레이드 / 킹덤컴 스타일) */
+  #combat-reticle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 110px;
+    height: 110px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 10;
+  }
+  .dir-arrow {
+    position: absolute;
+    width: 0;
+    height: 0;
+    border-style: solid;
+    opacity: 0.25;
+    transition: opacity 0.08s, transform 0.08s;
+  }
+  .dir-up {
+    top: 0; left: 43px;
+    border-width: 0 12px 18px 12px;
+    border-color: transparent transparent #ffffff transparent;
+  }
+  .dir-down {
+    bottom: 0; left: 43px;
+    border-width: 18px 12px 0 12px;
+    border-color: #ffffff transparent transparent transparent;
+  }
+  .dir-left {
+    left: 0; top: 43px;
+    border-width: 12px 18px 12px 0;
+    border-color: transparent #ffffff transparent transparent;
+  }
+  .dir-right {
+    right: 0; top: 43px;
+    border-width: 12px 0 12px 18px;
+    border-color: transparent transparent transparent #ffffff;
+  }
+  .dir-arrow.active-attack {
+    opacity: 0.95;
+    filter: drop-shadow(0 0 6px #ff7b72);
+    transform: scale(1.2);
+  }
+  .dir-up.active-attack { border-bottom-color: #ff7b72; }
+  .dir-down.active-attack { border-top-color: #ff7b72; }
+  .dir-left.active-attack { border-right-color: #ff7b72; }
+  .dir-right.active-attack { border-left-color: #ff7b72; }
+
+  .dir-arrow.active-block {
+    opacity: 0.95;
+    filter: drop-shadow(0 0 6px #58a6ff);
+    transform: scale(1.2);
+  }
+  .dir-up.active-block { border-bottom-color: #58a6ff; }
+  .dir-down.active-block { border-top-color: #58a6ff; }
+  .dir-left.active-block { border-right-color: #58a6ff; }
+  .dir-right.active-block { border-left-color: #58a6ff; }
+
+  #center-dot {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 6px; height: 6px;
+    background: rgba(255,255,255,0.7);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  /* HUD & 상태바 */
+  #hud-top-left {
+    position: absolute;
+    top: 16px; left: 16px;
+    background: rgba(13, 17, 23, 0.82);
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 12px 16px;
+    width: 280px;
+    pointer-events: none;
+    z-index: 15;
+  }
+  .bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 4px;
+    font-weight: 600;
+  }
+  .bar-bg {
+    width: 100%;
+    height: 10px;
+    background: #21262d;
+    border-radius: 5px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .bar-fill {
+    height: 100%;
+    transition: width 0.1s;
+  }
+  #hp-fill { background: #da3633; width: 100%; }
+  #stamina-fill { background: #2ea043; width: 100%; }
+
+  #controls-help {
+    position: absolute;
+    bottom: 16px; left: 16px;
+    background: rgba(13, 17, 23, 0.82);
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 12px;
+    line-height: 1.6;
+    pointer-events: none;
+    z-index: 15;
+  }
+  .key {
+    display: inline-block;
+    padding: 1px 5px;
+    background: #21262d;
+    border: 1px solid #484f58;
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 11px;
+    color: #f0f6fc;
+  }
+
+  /* 우측 AI 설정 패널 */
+  #sidebar {
+    position: absolute;
+    top: 16px; right: 16px;
+    width: 310px;
+    background: rgba(22, 27, 34, 0.88);
+    backdrop-filter: blur(6px);
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 14px;
+    z-index: 20;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+  }
+  h2 {
+    font-size: 15px;
+    margin: 0 0 8px 0;
+    color: #58a6ff;
+  }
+  .control-group {
+    margin-bottom: 10px;
+  }
+  label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #c9d1d9;
+    margin-bottom: 3px;
+  }
+  input[type="range"], select, button {
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid #30363d;
+    background: #21262d;
+    color: #e6edf3;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button.primary {
+    background: #238636;
+    border-color: #2ea043;
+    font-weight: 600;
+    margin-top: 6px;
+  }
+  button.primary:hover { background: #2ea043; }
+  .token-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 10px;
+  }
+  .token-pill {
+    font-size: 11px;
+    padding: 3px 7px;
+    border-radius: 4px;
+    background: #21262d;
+    border: 1px solid #30363d;
+    color: #8b949e;
+  }
+  .token-pill.active {
+    background: rgba(248, 81, 73, 0.25);
+    border-color: #f85149;
+    color: #ff7b72;
+    font-weight: 700;
+  }
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    margin-top: 5px;
+    cursor: pointer;
+  }
+
+  /* 포인터 락 시작 오버레이 */
+  #start-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(13, 17, 23, 0.78);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 50;
+    text-align: center;
+    padding: 20px;
+  }
+  #start-overlay h1 {
+    font-size: 26px;
+    color: #f0f6fc;
+    margin-bottom: 10px;
+  }
+  #start-overlay p {
+    color: #8b949e;
+    max-width: 520px;
+    line-height: 1.6;
+    margin-bottom: 20px;
+    font-size: 14px;
+  }
+  #play-btn {
+    width: auto;
+    padding: 12px 28px;
+    font-size: 16px;
+    background: #238636;
+    border: 1px solid #2ea043;
+    color: white;
+    border-radius: 8px;
+    font-weight: bold;
+  }
+  #play-btn:hover { background: #2ea043; }
+
+  /* 전투 로그 피드백 */
+  #combat-banner {
+    position: absolute;
+    top: 22%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 20px;
+    font-weight: 800;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.9);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+    z-index: 15;
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-container">
+  <div id="start-overlay">
+    <h1>3D 방향성 근접 전투 & 다대일 AI</h1>
+    <p>
+      <strong>마운트 앤 블레이드 / 킹덤 컴</strong> 스타일의 4방향(상·하·좌·우) 공격 및 패링 시스템과<br/>
+      <strong>공격 티켓(토큰) + 포위 대형 슬롯 + 시야 내적(Dot) & 대기시간 가중치 AI</strong>가 결합된 3D 전투 데모입니다.<br/><br/>
+      화면을 클릭하면 마우스 시점(1인칭/3인칭 전환 가능)이 잠깁니다. 설정 변경 시 <span class="key">ESC</span>를 누르세요.
+    </p>
+    <button id="play-btn">전투 시작 (클릭하여 시점 잠금)</button>
+  </div>
+
+  <!-- 4방향 전투 조준점 -->
+  <div id="combat-reticle">
+    <div id="arrow-UP" class="dir-arrow dir-up"></div>
+    <div id="arrow-DOWN" class="dir-arrow dir-down"></div>
+    <div id="arrow-LEFT" class="dir-arrow dir-left"></div>
+    <div id="arrow-RIGHT" class="dir-arrow dir-right"></div>
+    <div id="center-dot"></div>
+  </div>
+
+  <div id="combat-banner">완벽한 패링!</div>
+
+  <!-- 좌상단 체력/스태미나 -->
+  <div id="hud-top-left">
+    <div class="bar-label"><span>체력 (HP)</span><span id="hp-text">100 / 100</span></div>
+    <div class="bar-bg"><div id="hp-fill" class="bar-fill"></div></div>
+    <div class="bar-label"><span>기력 (Stamina)</span><span id="stamina-text">100 / 100</span></div>
+    <div class="bar-bg" style="margin-bottom:0;"><div id="stamina-fill" class="bar-fill"></div></div>
+  </div>
+
+  <!-- 좌하단 조작법 -->
+  <div id="controls-help">
+    <div><strong>조작 가이드</strong> (<span class="key">ESC</span>로 마우스 커서 해제)</div>
+    <div>이동: <span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> | 회피 스텝: <span class="key">Space</span> | 시점 전환: <span class="key">V</span></div>
+    <div><strong>방향 지정</strong>: 마우스 이동 방향 (상 / 하 / 좌 / 우)</div>
+    <div><strong>공격</strong>: <span class="key">좌클릭</span> 홀드(차지) 후 떼기 | <strong>방어/패링</strong>: <span class="key">우클릭</span> 홀드</div>
+    <div><strong>발차기(가드 브레이크)</strong>: <span class="key">E</span></div>
+  </div>
+
+  <!-- 우측 AI 컨트롤 패널 -->
+  <div id="sidebar">
+    <h2>다대일 AI & 전투 설정</h2>
+    <div class="token-list" id="token-list"></div>
+
+    <div class="control-group">
+      <label><span>적 병사 수</span><span id="lbl-enemyCount">6명</span></label>
+      <input type="range" id="enemyCount" min="2" max="12" value="6" />
+    </div>
+
+    <div class="control-group">
+      <label><span>동시 공격 토큰(티켓) 수</span><span id="lbl-maxTokens">2개</span></label>
+      <input type="range" id="maxTokens" min="1" max="4" value="2" />
+    </div>
+
+    <div class="control-group">
+      <label><span>포위 대형 모양</span></label>
+      <select id="formationType">
+        <option value="circle">원형 포위 (360도 링)</option>
+        <option value="semicircle" selected>전방 반원 압박 (Front Arc)</option>
+        <option value="flank">양측면 협공 (Flanking)</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label><span>시야 내적(Dot) 정면 가중치</span><span id="lbl-dotWeight">3.0</span></label>
+      <input type="range" id="dotWeight" min="0" max="6" step="0.5" value="3.0" />
+    </div>
+
+    <div class="control-group">
+      <label><span>대기 시간 가중치 (초당)</span><span id="lbl-waitWeight">0.5</span></label>
+      <input type="range" id="waitWeight" min="0" max="1.5" step="0.1" value="0.5" />
+    </div>
+
+    <label class="checkbox-row"><input type="checkbox" id="showSlots" checked /> 바닥에 포위 슬롯(원) 표시</label>
+    <label class="checkbox-row"><input type="checkbox" id="showCone" checked /> 정면 내적(시야) 부채꼴 표시</label>
+
+    <button class="primary" id="resetBtn">전투 리셋 / 적 리스폰</button>
+  </div>
+</div>
+
+<!-- Three.js CDN (단독 실행용) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+// ==========================================
+// 1. Three.js 3D 씬, 카메라, 조명, 아레나 구축
+// ==========================================
+const container = document.getElementById("canvas-container");
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x161b22);
+scene.fog = new THREE.FogExp2(0x161b22, 0.022);
+
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 150);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+// 조명
+const hemiLight = new THREE.HemisphereLight(0xddeeff, 0x222831, 0.75);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xfff4e0, 1.1);
+dirLight.position.set(18, 32, 14);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.width = 2048;
+dirLight.shadow.mapSize.height = 2048;
+dirLight.shadow.camera.near = 1;
+dirLight.shadow.camera.far = 80;
+const d = 28;
+dirLight.shadow.camera.left = -d;
+dirLight.shadow.camera.right = d;
+dirLight.shadow.camera.top = d;
+dirLight.shadow.camera.bottom = -d;
+scene.add(dirLight);
+
+// 결투장 바닥 및 외곽 벽
+const ARENA_RADIUS = 24;
+const floorGeo = new THREE.CylinderGeometry(ARENA_RADIUS, ARENA_RADIUS, 0.5, 48);
+const floorMat = new THREE.MeshStandardMaterial({ color: 0x2b313a, roughness: 0.85 });
+const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+floorMesh.position.y = -0.25;
+floorMesh.receiveShadow = true;
+scene.add(floorMesh);
+
+const gridHelper = new THREE.PolarGridHelper(ARENA_RADIUS, 16, 8, 64, 0x3b434f, 0x30363d);
+gridHelper.position.y = 0.01;
+scene.add(gridHelper);
+
+// 외곽 기둥 장식
+const pillarGeo = new THREE.CylinderGeometry(0.6, 0.7, 3.5, 12);
+const pillarMat = new THREE.MeshStandardMaterial({ color: 0x484f58, roughness: 0.7 });
+for (let i = 0; i < 16; i++) {
+  const a = (Math.PI * 2 * i) / 16;
+  const pillar = new THREE.Mesh(pillarGeo, pillarMat);
+  pillar.position.set(Math.cos(a) * (ARENA_RADIUS + 0.5), 1.75, Math.sin(a) * (ARENA_RADIUS + 0.5));
+  pillar.castShadow = true;
+  pillar.receiveShadow = true;
+  scene.add(pillar);
+}
+
+// ==========================================
+// 2. UI 및 입력 상태 관리
+// ==========================================
+const ui = {
+  startOverlay: document.getElementById("start-overlay"),
+  playBtn: document.getElementById("play-btn"),
+  enemyCount: document.getElementById("enemyCount"),
+  maxTokens: document.getElementById("maxTokens"),
+  formationType: document.getElementById("formationType"),
+  dotWeight: document.getElementById("dotWeight"),
+  waitWeight: document.getElementById("waitWeight"),
+  showSlots: document.getElementById("showSlots"),
+  showCone: document.getElementById("showCone"),
+  resetBtn: document.getElementById("resetBtn"),
+  tokenList: document.getElementById("token-list"),
+  hpFill: document.getElementById("hp-fill"),
+  hpText: document.getElementById("hp-text"),
+  staminaFill: document.getElementById("stamina-fill"),
+  staminaText: document.getElementById("stamina-text"),
+  banner: document.getElementById("combat-banner"),
+  arrows: {
+    UP: document.getElementById("arrow-UP"),
+    DOWN: document.getElementById("arrow-DOWN"),
+    LEFT: document.getElementById("arrow-LEFT"),
+    RIGHT: document.getElementById("arrow-RIGHT")
+  }
+};
+
+let isPointerLocked = false;
+let thirdPerson = false;
+const keys = {};
+
+ui.playBtn.addEventListener("click", () => {
+  renderer.domElement.requestPointerLock();
+});
+
+document.addEventListener("pointerlockchange", () => {
+  isPointerLocked = document.pointerLockElement === renderer.domElement;
+  ui.startOverlay.style.display = isPointerLocked ? "none" : "flex";
+});
+
+window.addEventListener("keydown", (e) => {
+  keys[e.code] = true;
+  if (e.code === "KeyV") {
+    thirdPerson = !thirdPerson;
+    playerMeshGroup.visible = thirdPerson;
+    fpWeaponPivot.visible = !thirdPerson;
+  }
+  if (e.code === "Space" && isPointerLocked) {
+    triggerPlayerDodge();
+  }
+  if (e.code === "KeyE" && isPointerLocked) {
+    triggerPlayerKick();
+  }
+});
+window.addEventListener("keyup", (e) => {
+  keys[e.code] = false;
+});
+
+// ==========================================
+// 3. 플레이어 캐릭터 및 4방향 무기 컨트롤
+// ==========================================
+const player = {
+  pos: new THREE.Vector3(0, 0, 8),
+  yaw: 0,
+  pitch: -0.05,
+  hp: 100,
+  maxHp: 100,
+  stamina: 100,
+  maxStamina: 100,
+  guardDir: "RIGHT", // UP, DOWN, LEFT, RIGHT
+  combatState: "IDLE", // IDLE, WINDUP, SWINGING, BLOCKING, RECOVERING
+  stateTimer: 0,
+  chargeTime: 0,
+  blockStartTime: 0,
+  dodgeTimer: 0,
+  dodgeDir: new THREE.Vector3(),
+  invulnTimer: 0
+};
+
+// 1인칭 시점 무기 메쉬
+const fpWeaponPivot = new THREE.Group();
+camera.add(fpWeaponPivot);
+scene.add(camera);
+
+const bladeGeo = new THREE.BoxGeometry(0.06, 1.05, 0.14);
+const bladeMat = new THREE.MeshStandardMaterial({ color: 0xd0d7de, metalness: 0.85, roughness: 0.2 });
+const guardGeo = new THREE.BoxGeometry(0.32, 0.06, 0.08);
+const guardMat = new THREE.MeshStandardMaterial({ color: 0xd29922, metalness: 0.7, roughness: 0.3 });
+
+const fpSword = new THREE.Group();
+const fpBlade = new THREE.Mesh(bladeGeo, bladeMat);
+fpBlade.position.y = 0.55;
+const fpGuard = new THREE.Mesh(guardGeo, guardMat);
+fpSword.add(fpBlade, fpGuard);
+fpSword.position.set(0.45, -0.35, -0.75);
+fpWeaponPivot.add(fpSword);
+
+// 3인칭 플레이어 모델 (V키 전환용)
+const playerMeshGroup = createHumanoidMesh(0x3fb950);
+playerMeshGroup.visible = false;
+scene.add(playerMeshGroup);
+
+// 플레이어 정면 내적(Dot) 시야 부채꼴 시각화 (바닥)
+const coneGeo = new THREE.CircleGeometry(9, 32, -Math.PI / 3, (Math.PI * 2) / 3);
+coneGeo.rotateX(-Math.PI / 2);
+const coneMat = new THREE.MeshBasicMaterial({
+  color: 0x3fb950,
+  transparent: true,
+  opacity: 0.12,
+  side: THREE.DoubleSide,
+  depthWrite: false
+});
+const viewConeMesh = new THREE.Mesh(coneGeo, coneMat);
+viewConeMesh.position.y = 0.03;
+scene.add(viewConeMesh);
+
+// 마우스 이동으로 시점 회전 + 4방향 공격/방어 각도 결정
+document.addEventListener("mousemove", (e) => {
+  if (!isPointerLocked) return;
+
+  player.yaw -= e.movementX * 0.0024;
+  player.pitch = Math.max(-0.65, Math.min(0.65, player.pitch - e.movementY * 0.0022));
+
+  // 공격 중이 아닐 때 마우스 움직임으로 방향 전환
+  if (player.combatState === "IDLE" || player.combatState === "BLOCKING") {
+    const absX = Math.abs(e.movementX);
+    const absY = Math.abs(e.movementY);
+    if (absX > 2 || absY > 2) {
+      if (absX > absY) {
+        player.guardDir = e.movementX > 0 ? "RIGHT" : "LEFT";
+      } else {
+        player.guardDir = e.movementY < 0 ? "UP" : "DOWN";
+      }
+      updateReticleUI();
+    }
+  }
+});
+
+document.addEventListener("mousedown", (e) => {
+  if (!isPointerLocked || player.hp <= 0) return;
+  if (e.button === 0) {
+    // 좌클릭: 공격 준비(Windup / Charge)
+    if (player.combatState === "IDLE" && player.stamina >= 12) {
+      player.combatState = "WINDUP";
+      player.chargeTime = 0;
+      updateReticleUI();
+    }
+  } else if (e.button === 2) {
+    // 우클릭: 방향 방어 및 패링
+    if (player.combatState === "IDLE" || player.combatState === "WINDUP") {
+      player.combatState = "BLOCKING";
+      player.blockStartTime = performance.now();
+      updateReticleUI();
+    }
+  }
+});
+
+document.addEventListener("mouseup", (e) => {
+  if (!isPointerLocked || player.hp <= 0) return;
+  if (e.button === 0 && player.combatState === "WINDUP") {
+    // 공격 발동!
+    executePlayerSwing();
+  } else if (e.button === 2 && player.combatState === "BLOCKING") {
+    player.combatState = "IDLE";
+    updateReticleUI();
+  }
+});
+
+function updateReticleUI() {
+  Object.keys(ui.arrows).forEach((dir) => {
+    const el = ui.arrows[dir];
+    el.classList.remove("active-attack", "active-block");
+    if (dir === player.guardDir) {
+      if (player.combatState === "BLOCKING") {
+        el.classList.add("active-block");
+      } else {
+        el.classList.add("active-attack");
+      }
+    }
+  });
+}
+
+function showBanner(text, color = "#f0f6fc") {
+  ui.banner.textContent = text;
+  ui.banner.style.color = color;
+  ui.banner.style.opacity = "1";
+  clearTimeout(showBanner._timer);
+  showBanner._timer = setTimeout(() => {
+    ui.banner.style.opacity = "0";
+  }, 850);
+}
+
+function triggerPlayerDodge() {
+  if (player.dodgeTimer > 0 || player.stamina < 20) return;
+  player.stamina -= 20;
+  player.dodgeTimer = 0.22;
+  player.invulnTimer = 0.28;
+
+  const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+  const dir = new THREE.Vector3();
+  if (keys["KeyW"]) dir.add(forward);
+  if (keys["KeyS"]) dir.sub(forward);
+  if (keys["KeyD"]) dir.add(right);
+  if (keys["KeyA"]) dir.sub(right);
+  if (dir.lengthSq() === 0) dir.sub(forward); // 기본 후방 스텝
+  dir.normalize();
+  player.dodgeDir.copy(dir);
+}
+
+function triggerPlayerKick() {
+  if (player.combatState !== "IDLE" || player.stamina < 15) return;
+  player.stamina -= 15;
+  player.combatState = "RECOVERING";
+  player.stateTimer = 0.35;
+  showBanner("발차기!", "#ffa657");
+
+  const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  enemies.forEach((enemy) => {
+    const toEnemy = new THREE.Vector3().subVectors(enemy.pos, player.pos);
+    const dist = toEnemy.length();
+    if (dist < 2.6) {
+      toEnemy.normalize();
+      if (forward.dot(toEnemy) > 0.65) {
+        // 가드 브레이크 및 넉백
+        enemy.pos.addScaledVector(forward, 1.4);
+        enemy.state = "STUNNED";
+        enemy.stateTimer = 1.1;
+        if (enemy.hasToken) {
+          enemy.hasToken = false;
+        }
+        showBanner("가드 브레이크! (경직)", "#3fb950");
+      }
+    }
+  });
+}
+
+function executePlayerSwing() {
+  player.stamina = Math.max(0, player.stamina - 14);
+  player.combatState = "SWINGING";
+  player.stateTimer = 0.24;
+  const bonusDamage = Math.min(18, Math.floor(player.chargeTime * 22));
+  const totalDamage = 28 + bonusDamage;
+  const swingDir = player.guardDir;
+
+  const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+
+  enemies.forEach((enemy) => {
+    const toEnemy = new THREE.Vector3().subVectors(enemy.pos, player.pos);
+    const dist = toEnemy.length();
+    if (dist <= 3.3) {
+      toEnemy.normalize();
+      if (forward.dot(toEnemy) > 0.5) {
+        // 적의 방향 가드 판정 (상대 시점에서의 방향 매핑)
+        const isEnemyBlockingSameDir =
+          enemy.state === "BLOCKING" && isAttackBlocked(swingDir, enemy.guardDir);
+
+        if (isEnemyBlockingSameDir) {
+          // 적이 방향을 맞춰 막음!
+          enemy.pos.addScaledVector(forward, 0.7);
+          enemy.flashTimer = 0.15;
+          showBanner(`적 #${enemy.id} 방향 방어 성공!`, "#58a6ff");
+          // 플레이어 튕겨남
+          player.combatState = "RECOVERING";
+          player.stateTimer = 0.35;
+        } else {
+          // 명중!
+          enemy.hp -= totalDamage;
+          enemy.flashTimer = 0.2;
+          enemy.pos.addScaledVector(forward, 1.1);
+          enemy.state = "STUNNED";
+          enemy.stateTimer = 0.65;
+          if (enemy.hasToken) {
+            enemy.hasToken = false; // 공격 중 피격 시 토큰 반납
+          }
+          showBanner(`명중! -${totalDamage} (${swingDir})`, "#ff7b72");
+        }
+      }
+    }
+  });
+
+  // 사망한 적 제거
+  enemies = enemies.filter((e) => {
+    if (e.hp <= 0) {
+      scene.remove(e.mesh);
+      return false;
+    }
+    return true;
+  });
+
+  if (enemies.length === 0) {
+    showBanner("모든 적 격파! 다음 라운드 시작", "#3fb950");
+    setTimeout(spawnEnemies, 1500);
+  }
+}
+
+// 공격 방향과 방어 방향이 일치하는지 확인 (마주보는 기준 좌우 반전 고려)
+function isAttackBlocked(attackerDir, defenderDir) {
+  if (attackerDir === "UP" && defenderDir === "UP") return true;
+  if (attackerDir === "DOWN" && defenderDir === "DOWN") return true;
+  // 공격자의 LEFT는 방어자의 RIGHT 방향에서 날아옴
+  if (attackerDir === "LEFT" && defenderDir === "RIGHT") return true;
+  if (attackerDir === "RIGHT" && defenderDir === "LEFT") return true;
+  return false;
+}
+
+// ==========================================
+// 4. 3D 캐릭터 메쉬 빌더 (방향 인디케이터 포함)
+// ==========================================
+function createHumanoidMesh(bodyColor) {
+  const group = new THREE.Group();
+
+  // 몸통
+  const torso = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.36, 0.32, 1.15, 12),
+    new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.6 })
+  );
+  torso.position.y = 1.05;
+  torso.castShadow = true;
+  group.add(torso);
+
+  // 머리 + 바이저(정면 표시)
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.26, 14, 14),
+    new THREE.MeshStandardMaterial({ color: 0xadbac7, metalness: 0.5, roughness: 0.4 })
+  );
+  head.position.y = 1.85;
+  head.castShadow = true;
+  group.add(head);
+
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.08, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x161b22 })
+  );
+  visor.position.set(0, 1.86, 0.2);
+  group.add(visor);
+
+  // 무기 피벗 (적의 현재 공격/방어 방향을 3D 공간에서 직관적으로 보여줌)
+  const weaponPivot = new THREE.Group();
+  weaponPivot.position.set(0, 1.35, 0.35);
+
+  const swordMesh = new THREE.Group();
+  const blade = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 1.1, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0xe6edf3, metalness: 0.85, roughness: 0.2 })
+  );
+  blade.position.y = 0.55;
+  blade.castShadow = true;
+  const crossguard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.34, 0.06, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0xd29922, metalness: 0.6 })
+  );
+  swordMesh.add(blade, crossguard);
+  weaponPivot.add(swordMesh);
+  group.add(weaponPivot);
+
+  // 발밑 상태 링 (티켓 보유 여부 표시)
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.55, 0.72, 24),
+    new THREE.MeshBasicMaterial({ color: 0x58a6ff, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.03;
+  group.add(ring);
+
+  group.userData = { torso, weaponPivot, ring };
+  return group;
+}
+
+// ==========================================
+// 5. 다대일 AI 시스템 (토큰 + 포위 슬롯 + 내적/대기 가중치)
+// ==========================================
+let enemies = [];
+let slotMarkers = [];
+const DIRS = ["UP", "DOWN", "LEFT", "RIGHT"];
+
+function spawnEnemies() {
+  enemies.forEach((e) => scene.remove(e.mesh));
+  enemies = [];
+
+  const count = parseInt(ui.enemyCount.value, 10);
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count;
+    const dist = 10 + Math.random() * 3;
+    const mesh = createHumanoidMesh(0x388bfd);
+    const pos = new THREE.Vector3(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+    mesh.position.copy(pos);
+    scene.add(mesh);
+
+    enemies.push({
+      id: i + 1,
+      mesh,
+      pos,
+      yaw: 0,
+      hp: 80,
+      maxHp: 80,
+      speed: 4.2 + Math.random() * 0.6,
+      hasToken: false,
+      state: "POSITIONING", // POSITIONING, APPROACHING, WINDUP, SWINGING, BLOCKING, STUNNED, RECOVERING
+      stateTimer: 0,
+      guardDir: DIRS[Math.floor(Math.random() * 4)],
+      waitTime: Math.random() * 2.5,
+      assignedSlot: null,
+      priorityScore: 0,
+      flashTimer: 0,
+      hasDealtDamage: false
+    });
+  }
+}
+
+// 1) 포위 대형 3D 슬롯 좌표 생성
+function computeFormationSlots(count) {
+  const type = ui.formationType.value;
+  const slots = [];
+  const radius = 5.4;
+  // 플레이어 정면 방향 각도 (XZ 평면 기준)
+  const playerForwardAngle = Math.atan2(-Math.cos(player.yaw), -Math.sin(player.yaw));
+
+  for (let i = 0; i < count; i++) {
+    let angle = playerForwardAngle;
+    if (type === "circle") {
+      angle = playerForwardAngle + (Math.PI * 2 * i) / count;
+    } else if (type === "semicircle") {
+      const spread = Math.PI * 1.25;
+      const t = count === 1 ? 0.5 : i / (count - 1);
+      angle = playerForwardAngle - spread / 2 + spread * t;
+    } else if (type === "flank") {
+      const side = i % 2 === 0 ? 1 : -1;
+      const idx = Math.floor(i / 2);
+      const half = Math.ceil(count / 2);
+      const offset = half === 1 ? 0 : (idx / (half - 1) - 0.5) * 0.85;
+      angle = playerForwardAngle + side * (Math.PI * 0.55 + offset);
+    }
+
+    const sx = player.pos.x + Math.cos(angle) * radius;
+    const sz = player.pos.z + Math.sin(angle) * radius;
+    const slotPos = new THREE.Vector3(sx, 0, sz);
+
+    // 결투장 반경 내로 제한
+    if (slotPos.length() > ARENA_RADIUS - 1.5) {
+      slotPos.normalize().multiplyScalar(ARENA_RADIUS - 1.5);
+    }
+    slots.push(slotPos);
+  }
+  return slots;
+}
+
+// 2) 비공격 AI에게 최단 거리 슬롯 1:1 매칭
+function assignBestSlots(waitingEnemies, slots) {
+  waitingEnemies.forEach((e) => (e.assignedSlot = null));
+  const pairs = [];
+  for (let ei = 0; ei < waitingEnemies.length; ei++) {
+    for (let si = 0; si < slots.length; si++) {
+      pairs.push({
+        ei,
+        si,
+        dist: waitingEnemies[ei].pos.distanceTo(slots[si])
+      });
+    }
+  }
+  pairs.sort((a, b) => a.dist - b.dist);
+
+  const usedE = new Set();
+  const usedS = new Set();
+  for (const p of pairs) {
+    if (!usedE.has(p.ei) && !usedS.has(p.si)) {
+      usedE.add(p.ei);
+      usedS.add(p.si);
+      waitingEnemies[p.ei].assignedSlot = slots[p.si];
+    }
+  }
+}
+
+// 3) 시야 내적(Dot) + 대기시간 가중치 기반 토큰 분배
+function updateTokensAndWeights(dt) {
+  const maxTokens = parseInt(ui.maxTokens.value, 10);
+  const dotWeight = parseFloat(ui.dotWeight.value);
+  const waitWeight = parseFloat(ui.waitWeight.value);
+
+  const playerForward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)).normalize();
+  let activeCount = 0;
+
+  enemies.forEach((e) => {
+    if (e.hasToken) {
+      activeCount++;
+    } else if (e.state === "POSITIONING" || e.state === "BLOCKING") {
+      e.waitTime += dt;
+    }
+
+    const toEnemy = new THREE.Vector3().subVectors(e.pos, player.pos);
+    const dist = toEnemy.length() || 1;
+    toEnemy.divideScalar(dist);
+
+    // 플레이어 시야 방향과 몬스터 방향 내적 (-1 ~ +1)
+    const dot = playerForward.dot(toEnemy);
+    const frontScore = (dot + 1.0) * dotWeight;
+    const waitScore = e.waitTime * waitWeight;
+    const distPenalty = Math.max(0, (dist - 6.0) * 0.25);
+
+    e.priorityScore = frontScore + waitScore - distPenalty;
+  });
+
+  if (activeCount < maxTokens) {
+    const candidates = enemies
+      .filter((e) => !e.hasToken && (e.state === "POSITIONING" || e.state === "BLOCKING"))
+      .sort((a, b) => b.priorityScore - a.priorityScore);
+
+    const needed = maxTokens - activeCount;
+    for (let i = 0; i < Math.min(needed, candidates.length); i++) {
+      const chosen = candidates[i];
+      chosen.hasToken = true;
+      chosen.state = "APPROACHING";
+      chosen.waitTime = 0;
+      // 공격 시 새로운 방향 선택
+      chosen.guardDir = DIRS[Math.floor(Math.random() * 4)];
+    }
+  }
+
+  // 우측 패널 토큰 상태 UI 업데이트
+  const tokenHolders = enemies.filter((e) => e.hasToken);
+  let html = "";
+  for (let i = 0; i < maxTokens; i++) {
+    if (i < tokenHolders.length) {
+      const th = tokenHolders[i];
+      html += `<div class="token-pill active">티켓 #${i + 1}: 병사 #${th.id} (${th.guardDir})</div>`;
+    } else {
+      html += `<div class="token-pill">티켓 #${i + 1}: 대기</div>`;
+    }
+  }
+  ui.tokenList.innerHTML = html;
+}
+
+// ==========================================
+// 6. 프레임 업데이트 & 3D 무기 애니메이션
+// ==========================================
+function update(dt) {
+  if (player.hp <= 0) return;
+
+  // 스태미나 자연 회복
+  if (player.combatState === "IDLE") {
+    player.stamina = Math.min(player.maxStamina, player.stamina + 18 * dt);
+  } else if (player.combatState === "BLOCKING") {
+    player.stamina = Math.min(player.maxStamina, player.stamina + 6 * dt);
+  }
+  if (player.combatState === "WINDUP") {
+    player.chargeTime += dt;
+  }
+  if (player.stateTimer > 0) {
+    player.stateTimer -= dt;
+    if (player.stateTimer <= 0 && (player.combatState === "SWINGING" || player.combatState === "RECOVERING")) {
+      player.combatState = "IDLE";
+      updateReticleUI();
+    }
+  }
+  if (player.invulnTimer > 0) player.invulnTimer -= dt;
+
+  // 플레이어 이동 처리
+  const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+
+  if (player.dodgeTimer > 0) {
+    player.dodgeTimer -= dt;
+    player.pos.addScaledVector(player.dodgeDir, 15 * dt);
+  } else if (isPointerLocked) {
+    const moveDir = new THREE.Vector3();
+    if (keys["KeyW"]) moveDir.add(forward);
+    if (keys["KeyS"]) moveDir.sub(forward);
+    if (keys["KeyD"]) moveDir.add(right);
+    if (keys["KeyA"]) moveDir.sub(right);
+    if (moveDir.lengthSq() > 0) {
+      moveDir.normalize();
+      const speedMult = player.combatState === "BLOCKING" ? 0.55 : 1.0;
+      player.pos.addScaledVector(moveDir, 6.5 * speedMult * dt);
+    }
+  }
+
+  // 아레나 경계 클램핑
+  if (player.pos.length() > ARENA_RADIUS - 1.2) {
+    player.pos.normalize().multiplyScalar(ARENA_RADIUS - 1.2);
+  }
+
+  // 카메라 & 3인칭 모델 동기화
+  if (!thirdPerson) {
+    camera.position.set(player.pos.x, 1.72, player.pos.z);
+    camera.rotation.order = "YXZ";
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+  } else {
+    const camOffset = new THREE.Vector3(0, 3.2, 5.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.yaw);
+    camera.position.copy(player.pos).add(camOffset);
+    camera.lookAt(player.pos.x, 1.5, player.pos.z);
+    playerMeshGroup.position.copy(player.pos);
+    playerMeshGroup.rotation.y = player.yaw + Math.PI;
+    animateWeaponPose(playerMeshGroup.userData.weaponPivot, player.guardDir, player.combatState, player.stateTimer);
+  }
+
+  // 1인칭 검 포즈 애니메이션
+  animateFirstPersonSword();
+
+  // 시야 부채꼴 위치/회전 동기화
+  viewConeMesh.visible = ui.showCone.checked;
+  viewConeMesh.position.set(player.pos.x, 0.03, player.pos.z);
+  viewConeMesh.rotation.y = player.yaw + Math.PI / 2;
+
+  // 다대일 AI 토큰 & 포위 슬롯 갱신
+  updateTokensAndWeights(dt);
+  const waitingEnemies = enemies.filter((e) => !e.hasToken && (e.state === "POSITIONING" || e.state === "BLOCKING"));
+  const slots = computeFormationSlots(waitingEnemies.length);
+  assignBestSlots(waitingEnemies, slots);
+  updateSlotMarkers(slots);
+
+  // 각 적 AI 상태 머신 & 이동
+  enemies.forEach((e) => {
+    if (e.flashTimer > 0) e.flashTimer -= dt;
+
+    const toPlayer = new THREE.Vector3().subVectors(player.pos, e.pos);
+    const dist = toPlayer.length() || 1;
+    const dirToPlayer = toPlayer.clone().divideScalar(dist);
+
+    // 적 회전은 항상 플레이어 주시
+    e.yaw = Math.atan2(dirToPlayer.x, dirToPlayer.z);
+    e.mesh.rotation.y = e.yaw;
+
+    const desiredVel = new THREE.Vector3();
+
+    if (e.state === "STUNNED") {
+      e.stateTimer -= dt;
+      if (e.stateTimer <= 0) e.state = "POSITIONING";
+    } else if (e.hasToken) {
+      // [토큰 보유 AI: 공격 수행]
+      if (e.state === "APPROACHING") {
+        if (dist > 2.25) {
+          desiredVel.copy(dirToPlayer).multiplyScalar(e.speed * 1.3);
+        } else {
+          // 공격 선딜레이(예비 동작) 진입 -> 플레이어가 적의 검 방향을 보고 막을 시간 제공
+          e.state = "WINDUP";
+          e.stateTimer = 0.62;
+        }
+      } else if (e.state === "WINDUP") {
+        e.stateTimer -= dt;
+        // 플레이어 거리를 유지하며 자세 잡기
+        if (dist > 2.4) desiredVel.copy(dirToPlayer).multiplyScalar(1.5);
+        if (e.stateTimer <= 0) {
+          e.state = "SWINGING";
+          e.stateTimer = 0.22;
+          e.hasDealtDamage = false;
+        }
+      } else if (e.state === "SWINGING") {
+        e.stateTimer -= dt;
+        desiredVel.copy(dirToPlayer).multiplyScalar(4.5);
+
+        // 플레이어 피격 / 패링 판정
+        if (!e.hasDealtDamage && dist <= 2.75) {
+          e.hasDealtDamage = true;
+          if (player.invulnTimer > 0) {
+            showBanner("스텝 회피 성공!", "#58a6ff");
+          } else if (
+            player.combatState === "BLOCKING" &&
+            isAttackBlocked(e.guardDir, player.guardDir)
+          ) {
+            const reactionMs = performance.now() - player.blockStartTime;
+            if (reactionMs <= 320) {
+              // 완벽한 패링 (킹덤컴 마스터 스트라이크 스타일)
+              showBanner("완벽한 패링! (적 경직)", "#3fb950");
+              e.state = "STUNNED";
+              e.stateTimer = 1.25;
+              e.hasToken = false;
+              player.stamina = Math.min(player.maxStamina, player.stamina + 15);
+            } else {
+              // 일반 방향 방어
+              showBanner(`방향 방어 성공! (${e.guardDir})`, "#58a6ff");
+              player.stamina = Math.max(0, player.stamina - 12);
+              e.hasToken = false;
+              e.state = "RECOVERING";
+              e.stateTimer = 0.8;
+            }
+          } else {
+            // 피격!
+            player.hp = Math.max(0, player.hp - 16);
+            showBanner(`피격! -16 (적 방향: ${e.guardDir})`, "#f85149");
+            e.hasToken = false;
+            e.state = "RECOVERING";
+            e.stateTimer = 0.75;
+            if (player.hp === 0) {
+              showBanner("전사했습니다! 2초 후 부활합니다.", "#f85149");
+              setTimeout(resetBattle, 2000);
+            }
+          }
+        }
+
+        if (e.stateTimer <= 0) {
+          e.hasToken = false;
+          e.state = "RECOVERING";
+          e.stateTimer = 0.85;
+        }
+      }
+    } else {
+      // [토큰 미보유 AI: 포위 슬롯 이동 및 방어 태세]
+      if (e.state === "RECOVERING") {
+        e.stateTimer -= dt;
+        desiredVel.copy(dirToPlayer).multiplyScalar(-e.speed * 0.8);
+        if (e.stateTimer <= 0) e.state = "POSITIONING";
+      } else {
+        // 플레이어가 공격 준비 중이고 거리가 가까우면 방어 태세 전환
+        if (player.combatState === "WINDUP" && dist < 4.5) {
+          e.state = "BLOCKING";
+          // 플레이어 공격 방향에 맞춰 방어 방향 전환 (약간의 반응 확률)
+          if (Math.random() < 0.08) {
+            const map = { UP: "UP", DOWN: "DOWN", LEFT: "RIGHT", RIGHT: "LEFT" };
+            e.guardDir = map[player.guardDir];
+          }
+        } else {
+          e.state = "POSITIONING";
+        }
+
+        if (e.assignedSlot) {
+          const toSlot = new THREE.Vector3().subVectors(e.assignedSlot, e.pos);
+          const sdist = toSlot.length();
+          if (sdist > 0.25) {
+            desiredVel.copy(toSlot.normalize()).multiplyScalar(Math.min(e.speed, sdist * 3.0));
+          }
+        }
+      }
+    }
+
+    // 개체 간 뭉침 방지 분리(Separation) 스티어링 힘
+    const sepForce = new THREE.Vector3();
+    enemies.forEach((other) => {
+      if (e === other) return;
+      const diff = new THREE.Vector3().subVectors(e.pos, other.pos);
+      const d = diff.length();
+      if (d > 0 && d < 1.85) {
+        sepForce.addScaledVector(diff.normalize(), ((1.85 - d) / 1.85) * 6.5);
+      }
+    });
+
+    e.pos.addScaledVector(desiredVel.add(sepForce), dt);
+    if (e.pos.length() > ARENA_RADIUS - 1.2) {
+      e.pos.normalize().multiplyScalar(ARENA_RADIUS - 1.2);
+    }
+    e.mesh.position.copy(e.pos);
+
+    // 적 메쉬 색상 & 무기 자세 업데이트
+    const { torso, weaponPivot, ring } = e.mesh.userData;
+    if (e.flashTimer > 0) {
+      torso.material.color.setHex(0xffffff);
+    } else if (e.hasToken) {
+      torso.material.color.setHex(e.state === "WINDUP" ? 0xd29922 : 0xf85149);
+    } else if (e.state === "STUNNED") {
+      torso.material.color.setHex(0x8b949e);
+    } else {
+      torso.material.color.setHex(0x388bfd);
+    }
+
+    ring.material.color.setHex(e.hasToken ? 0xf85149 : 0x58a6ff);
+    animateWeaponPose(weaponPivot, e.guardDir, e.state, e.stateTimer);
+  });
+
+  // HUD 바 갱신
+  ui.hpFill.style.width = `${(player.hp / player.maxHp) * 100}%`;
+  ui.hpText.textContent = `${player.hp} / ${player.maxHp}`;
+  ui.staminaFill.style.width = `${(player.stamina / player.maxStamina) * 100}%`;
+  ui.staminaText.textContent = `${Math.floor(player.stamina)} / ${player.maxStamina}`;
+}
+
+// 3D 캐릭터 무기 자세 (4방향 상·하·좌·우 자세 시각화)
+function animateWeaponPose(pivot, dir, state, timer) {
+  let targetRotZ = 0;
+  let targetRotX = 0;
+  let targetPosX = 0;
+  let targetPosY = 1.35;
+
+  if (dir === "UP") {
+    targetRotZ = 0;
+    targetRotX = -0.35;
+    targetPosY = 1.75;
+  } else if (dir === "DOWN") {
+    targetRotZ = Math.PI;
+    targetRotX = 0.25;
+    targetPosY = 0.95;
+  } else if (dir === "LEFT") {
+    targetRotZ = Math.PI * 0.45;
+    targetPosX = -0.35;
+  } else if (dir === "RIGHT") {
+    targetRotZ = -Math.PI * 0.45;
+    targetPosX = 0.35;
+  }
+
+  if (state === "WINDUP") {
+    targetRotX -= 0.45; // 뒤로 젖힘 (예비 동작 강조)
+  } else if (state === "SWINGING") {
+    targetRotX += 1.25; // 전방으로 휘두름
+  } else if (state === "BLOCKING") {
+    targetRotZ += Math.PI * 0.25;
+    targetRotX = 0.15;
+    targetPosX = 0;
+  }
+
+  pivot.rotation.z += (targetRotZ - pivot.rotation.z) * 0.25;
+  pivot.rotation.x += (targetRotX - pivot.rotation.x) * 0.25;
+  pivot.position.x += (targetPosX - pivot.position.x) * 0.25;
+  pivot.position.y += (targetPosY - pivot.position.y) * 0.25;
+}
+
+// 1인칭 시점 검 포즈
+function animateFirstPersonSword() {
+  let tx = 0.42, ty = -0.32, tz = -0.75;
+  let rx = 0, ry = 0, rz = 0;
+
+  if (player.guardDir === "UP") {
+    tx = 0.0; ty = 0.28; rz = 0; rx = -0.2;
+  } else if (player.guardDir === "DOWN") {
+    tx = 0.0; ty = -0.45; rz = Math.PI; rx = 0.2;
+  } else if (player.guardDir === "LEFT") {
+    tx = -0.48; ty = -0.15; rz = Math.PI * 0.45;
+  } else if (player.guardDir === "RIGHT") {
+    tx = 0.48; ty = -0.15; rz = -Math.PI * 0.45;
+  }
+
+  if (player.combatState === "WINDUP") {
+    rx -= 0.55;
+    tz = -0.62;
+  } else if (player.combatState === "SWINGING") {
+    rx += 1.35;
+    tz = -0.95;
+  } else if (player.combatState === "BLOCKING") {
+    tx = 0.0;
+    ty = -0.12;
+    tz = -0.65;
+    rz += 0.4;
+  }
+
+  fpSword.position.x += (tx - fpSword.position.x) * 0.25;
+  fpSword.position.y += (ty - fpSword.position.y) * 0.25;
+  fpSword.position.z += (tz - fpSword.position.z) * 0.25;
+  fpSword.rotation.x += (rx - fpSword.rotation.x) * 0.25;
+  fpSword.rotation.y += (ry - fpSword.rotation.y) * 0.25;
+  fpSword.rotation.z += (rz - fpSword.rotation.z) * 0.25;
+}
+
+// 바닥 포위 슬롯 마커 렌더링
+function updateSlotMarkers(slots) {
+  while (slotMarkers.length < slots.length) {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(0.28, 0.38, 20),
+      new THREE.MeshBasicMaterial({ color: 0x58a6ff, side: THREE.DoubleSide, transparent: true, opacity: 0.6 })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.04;
+    scene.add(m);
+    slotMarkers.push(m);
+  }
+  slotMarkers.forEach((m, idx) => {
+    if (ui.showSlots.checked && idx < slots.length) {
+      m.visible = true;
+      m.position.set(slots[idx].x, 0.04, slots[idx].z);
+    } else {
+      m.visible = false;
+    }
+  });
+}
+
+function resetBattle() {
+  player.pos.set(0, 0, 8);
+  player.yaw = 0;
+  player.pitch = -0.05;
+  player.hp = 100;
+  player.stamina = 100;
+  player.combatState = "IDLE";
+  updateReticleUI();
+  spawnEnemies();
+}
+
+// UI 이벤트 바인딩
+ui.enemyCount.addEventListener("input", () => {
+  document.getElementById("lbl-enemyCount").textContent = `${ui.enemyCount.value}명`;
+  spawnEnemies();
+});
+ui.maxTokens.addEventListener("input", () => {
+  document.getElementById("lbl-maxTokens").textContent = `${ui.maxTokens.value}개`;
+});
+ui.dotWeight.addEventListener("input", () => {
+  document.getElementById("lbl-dotWeight").textContent = ui.dotWeight.value;
+});
+ui.waitWeight.addEventListener("input", () => {
+  document.getElementById("lbl-waitWeight").textContent = ui.waitWeight.value;
+});
+ui.resetBtn.addEventListener("click", resetBattle);
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// 시작
+resetBattle();
+let lastTime = performance.now();
+function animate(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

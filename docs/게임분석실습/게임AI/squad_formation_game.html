@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>다대일 방진 전술 시뮬레이션 게임</title>
+<style>
+  :root {
+    --bg: #0b0f19;
+    --panel: #131b2e;
+    --border: #24324d;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --danger: #ef4444;
+    --success: #22c55e;
+    --gold: #facc15;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 16px;
+  }
+  .header {
+    width: 100%;
+    max-width: 1040px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 20px;
+    margin-bottom: 12px;
+  }
+  .title-area h1 {
+    margin: 0;
+    font-size: 19px;
+    color: #fff;
+  }
+  .title-area span {
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .stats {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+  }
+  .stat-box {
+    text-align: right;
+  }
+  .stat-label {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .stat-val {
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .hp-bar-wrap {
+    width: 180px;
+    height: 10px;
+    background: #1e293b;
+    border-radius: 5px;
+    overflow: hidden;
+    margin-top: 4px;
+    border: 1px solid #334155;
+  }
+  .hp-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #dc2626, #f87171);
+    width: 100%;
+    transition: width 0.1s;
+  }
+  .game-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 1040px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 540px;
+    background: radial-gradient(circle at center, #11192c 0%, #070b14 100%);
+    cursor: crosshair;
+  }
+  .controls {
+    width: 100%;
+    max-width: 1040px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .btn {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 12px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s;
+    position: relative;
+  }
+  .btn:hover {
+    border-color: #475569;
+    background: #19243d;
+  }
+  .btn.active {
+    border-color: var(--accent);
+    background: rgba(59, 130, 246, 0.15);
+    box-shadow: 0 0 12px rgba(59, 130, 246, 0.25);
+  }
+  .btn.token-on {
+    border-color: var(--gold);
+    background: rgba(250, 204, 21, 0.15);
+  }
+  .btn-key {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    font-size: 11px;
+    background: #0f172a;
+    border: 1px solid #334155;
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: var(--muted);
+  }
+  .btn-title {
+    font-weight: 700;
+    font-size: 14px;
+    margin-bottom: 4px;
+    display: block;
+  }
+  .btn-desc {
+    font-size: 11.5px;
+    color: var(--muted);
+    display: block;
+    line-height: 1.35;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(7, 11, 20, 0.85);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 10;
+    backdrop-filter: blur(4px);
+  }
+  .overlay.hidden { display: none; }
+  .overlay h2 {
+    font-size: 32px;
+    margin: 0 0 10px 0;
+  }
+  .overlay p {
+    color: var(--muted);
+    margin: 0 0 24px 0;
+    font-size: 15px;
+  }
+  .restart-btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 12px 28px;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .restart-btn:hover { background: #2563eb; }
+  .guide-bar {
+    width: 100%;
+    max-width: 1040px;
+    margin-top: 10px;
+    font-size: 12.5px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="title-area">
+    <h1>⚔️ 다대일 방진 전술 배틀 (Anchor & Token Tactics)</h1>
+    <span>우클릭/클릭: 앵커 이동 | [1][2][3]: 진형 변경 | [Space]: 공격 토큰 활성화/회수</span>
+  </div>
+  <div class="stats">
+    <div class="stat-box">
+      <div class="stat-label">생존 유닛</div>
+      <div class="stat-val" id="unit-count" style="color: #38bdf8;">8 / 8</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">거대 보스 (BOSS) HP</div>
+      <div class="hp-bar-wrap"><div class="hp-bar-fill" id="boss-hp-bar"></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="game-wrap">
+  <canvas id="gameCanvas" width="1040" height="540"></canvas>
+  <div class="overlay hidden" id="endOverlay">
+    <h2 id="endTitle">승리!</h2>
+    <p id="endDesc">거대 보스를 격파했습니다.</p>
+    <button class="restart-btn" onclick="resetGame()">다시 플레이</button>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="btn active" id="btn-1" onclick="setFormation('tank_archer')">
+    <span class="btn-key">1</span>
+    <span class="btn-title">🛡️ 탱커 + 궁수 방진</span>
+    <span class="btn-desc">전열 탱커가 보스 공격을 방어하고, 후열 궁수가 안전거리에서 화살 발사</span>
+  </button>
+  <button class="btn" id="btn-2" onclick="setFormation('pikemen')">
+    <span class="btn-key">2</span>
+    <span class="btn-title">🔱 2열 창병 밀집진</span>
+    <span class="btn-desc">1열과 2열이 엇갈려 밀집 배치, 긴 사거리로 2개 열이 동시에 찌르기 공격</span>
+  </button>
+  <button class="btn" id="btn-3" onclick="setFormation('wedge')">
+    <span class="btn-key">3</span>
+    <span class="btn-title">🐎 쐐기형 기마 돌진진</span>
+    <span class="btn-desc">빠른 기동력과 쐐기 대형으로 돌진해 보스에게 강력한 충돌 피해 부여</span>
+  </button>
+  <button class="btn token-on" id="btn-token" onclick="toggleToken()">
+    <span class="btn-key">Space</span>
+    <span class="btn-title" id="token-title">🪙 공격 토큰: 보유 (교전 허용)</span>
+    <span class="btn-desc" id="token-desc">토큰 보유 시 교전 구역 진입 가능. 회수 시 즉시 안전거리로 후퇴!</span>
+  </button>
+</div>
+
+<div class="guide-bar">
+  <span>💡 전술 팁: 보스가 붉은색 원형 광역기(장판)를 충전할 때 [Space]로 토큰을 회수하면 부대 전체가 즉시 대기 사거리 밖으로 후퇴합니다!</span>
+  <span id="status-msg">전투 진행 중...</span>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let gameState = 'playing'; // playing, win, lose
+let formation = 'tank_archer';
+let hasToken = true;
+
+// 보스 객체
+const boss = {
+  x: 780,
+  y: 270,
+  r: 34,
+  hp: 1500,
+  maxHp: 1500,
+  attackTimer: 0,
+  aoeCharging: false,
+  aoeTimer: 0,
+  aoeMaxTime: 110, // 프레임 단위 충전 시간
+  aoeRadius: 175
+};
+
+// 부대 중심 앵커
+const anchor = {
+  x: 240,
+  y: 270,
+  targetX: 240,
+  targetY: 270,
+  angle: 0,
+  speed: 3.2
+};
+
+// 진형 프리셋 (로컬 오프셋)
+const FORMATIONS = {
+  tank_archer: {
+    speed: 2.8,
+    slots: [
+      { role: 'tank',   ox: 34,  oy: -48 },
+      { role: 'tank',   ox: 34,  oy: -16 },
+      { role: 'tank',   ox: 34,  oy: 16 },
+      { role: 'tank',   ox: 34,  oy: 48 },
+      { role: 'archer', ox: -36, oy: -48 },
+      { role: 'archer', ox: -36, oy: -16 },
+      { role: 'archer', ox: -36, oy: 16 },
+      { role: 'archer', ox: -36, oy: 48 }
+    ]
+  },
+  pikemen: {
+    speed: 3.1,
+    slots: [
+      { role: 'pike1', ox: 26,  oy: -48 },
+      { role: 'pike1', ox: 26,  oy: -16 },
+      { role: 'pike1', ox: 26,  oy: 16 },
+      { role: 'pike1', ox: 26,  oy: 48 },
+      { role: 'pike2', ox: -10, oy: -32 },
+      { role: 'pike2', ox: -10, oy: 0 },
+      { role: 'pike2', ox: -10, oy: 32 },
+      { role: 'pike2', ox: -10, oy: 64 }
+    ]
+  },
+  wedge: {
+    speed: 4.8,
+    slots: [
+      { role: 'cav_lead', ox: 60,  oy: 0 },
+      { role: 'cav_wing', ox: 25,  oy: -28 },
+      { role: 'cav_wing', ox: 25,  oy: 28 },
+      { role: 'cav_wing', ox: -10, oy: -55 },
+      { role: 'cav_wing', ox: -10, oy: 0 },
+      { role: 'cav_wing', ox: -10, oy: 55 },
+      { role: 'cav_wing', ox: -45, oy: -82 },
+      { role: 'cav_wing', ox: -45, oy: 82 }
+    ]
+  }
+};
+
+let units = [];
+let projectiles = [];
+let effects = [];
+
+function createUnits() {
+  units = [];
+  const slots = FORMATIONS[formation].slots;
+  for (let i = 0; i < 8; i++) {
+    units.push({
+      id: i,
+      x: anchor.x + slots[i].ox,
+      y: anchor.y + slots[i].oy,
+      hp: 120,
+      maxHp: 120,
+      alive: true,
+      cooldown: Math.random() * 40,
+      role: slots[i].role,
+      thrustAnim: 0
+    });
+  }
+}
+
+function setFormation(type) {
+  if (gameState !== 'playing') return;
+  formation = type;
+  document.getElementById('btn-1').classList.toggle('active', type === 'tank_archer');
+  document.getElementById('btn-2').classList.toggle('active', type === 'pikemen');
+  document.getElementById('btn-3').classList.toggle('active', type === 'wedge');
+
+  const slots = FORMATIONS[formation].slots;
+  units.forEach((u, i) => {
+    u.role = slots[i].role;
+  });
+}
+
+function toggleToken() {
+  if (gameState !== 'playing') return;
+  hasToken = !hasToken;
+  const btn = document.getElementById('btn-token');
+  const title = document.getElementById('token-title');
+  const desc = document.getElementById('token-desc');
+
+  if (hasToken) {
+    btn.classList.add('token-on');
+    title.textContent = '🪙 공격 토큰: 보유 (교전 허용)';
+    desc.textContent = '토큰 보유 시 교전 구역 진입 가능. 회수 시 즉시 안전거리로 후퇴!';
+  } else {
+    btn.classList.remove('token-on');
+    title.textContent = '🚫 공격 토큰: 회수됨 (대기 거리 유지)';
+    desc.textContent = '토큰이 없어 교전 구역 밖(외곽 원)으로 자동 후퇴하여 진형을 재정비합니다.';
+  }
+}
+
+// 입력 처리
+canvas.addEventListener('mousedown', (e) => {
+  if (gameState !== 'playing') return;
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  anchor.targetX = (e.clientX - rect.left) * scaleX;
+  anchor.targetY = (e.clientY - rect.top) * scaleY;
+
+  effects.push({
+    type: 'click',
+    x: anchor.targetX,
+    y: anchor.targetY,
+    life: 20
+  });
+});
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === '1') setFormation('tank_archer');
+  if (e.key === '2') setFormation('pikemen');
+  if (e.key === '3') setFormation('wedge');
+  if (e.code === 'Space') {
+    e.preventDefault();
+    toggleToken();
+  }
+});
+
+function spawnDamageText(x, y, text, color) {
+  effects.push({
+    type: 'text',
+    x: x + (Math.random() - 0.5) * 16,
+    y: y - 10,
+    text,
+    color,
+    life: 35
+  });
+}
+
+function update() {
+  if (gameState !== 'playing') return;
+
+  // 1. 앵커 이동 및 토큰 제한 거리 계산
+  const minDist = hasToken ? 95 : 260;
+  const dxBoss = anchor.targetX - boss.x;
+  const dyBoss = anchor.targetY - boss.y;
+  const distTargetToBoss = Math.hypot(dxBoss, dyBoss);
+
+  let destX = anchor.targetX;
+  let destY = anchor.targetY;
+
+  // 토큰이 없으면 대기 반경(260) 밖으로 강제 밀어냄
+  if (distTargetToBoss < minDist) {
+    const angleFromBoss = distTargetToBoss > 0.1
+      ? Math.atan2(dyBoss, dxBoss)
+      : Math.atan2(anchor.y - boss.y, anchor.x - boss.x);
+    destX = boss.x + Math.cos(angleFromBoss) * minDist;
+    destY = boss.y + Math.sin(angleFromBoss) * minDist;
+  }
+
+  // 화면 경계 제한
+  destX = Math.max(60, Math.min(canvas.width - 60, destX));
+  destY = Math.max(60, Math.min(canvas.height - 60, destY));
+
+  const moveDx = destX - anchor.x;
+  const moveDy = destY - anchor.y;
+  const moveDist = Math.hypot(moveDx, moveDy);
+  const spd = FORMATIONS[formation].speed;
+
+  if (moveDist > 2) {
+    const step = Math.min(spd, moveDist);
+    anchor.x += (moveDx / moveDist) * step;
+    anchor.y += (moveDy / moveDist) * step;
+  }
+
+  // 앵커는 항상 보스를 주시하도록 회전
+  anchor.angle = Math.atan2(boss.y - anchor.y, boss.x - anchor.x);
+
+  // 2. 개별 유닛 슬롯 추적 및 공격 로직
+  const slots = FORMATIONS[formation].slots;
+  const cos = Math.cos(anchor.angle);
+  const sin = Math.sin(anchor.angle);
+  let aliveCount = 0;
+
+  units.forEach((u, idx) => {
+    if (!u.alive) return;
+    aliveCount++;
+
+    const s = slots[idx];
+    const slotX = anchor.x + (s.ox * cos - s.oy * sin);
+    const slotY = anchor.y + (s.ox * sin + s.oy * cos);
+
+    // 슬롯 위치로 부드럽게 보간 이동
+    const lerpRate = formation === 'wedge' ? 0.16 : 0.11;
+    u.x += (slotX - u.x) * lerpRate;
+    u.y += (slotY - u.y) * lerpRate;
+
+    if (u.thrustAnim > 0) u.thrustAnim--;
+    if (u.cooldown > 0) u.cooldown--;
+
+    const distToBoss = Math.hypot(boss.x - u.x, boss.y - u.y);
+
+    // 역할별 공격 행동 (토큰 보유 시 교전)
+    if (hasToken && u.cooldown <= 0) {
+      if (u.role === 'tank' && distToBoss <= 95) {
+        // 탱커: 근접 방패 강타 (낮은 피해, 방어 특화)
+        boss.hp -= 8;
+        u.cooldown = 55;
+        u.thrustAnim = 10;
+        spawnDamageText(boss.x, boss.y, '-8', '#93c5fd');
+      } else if (u.role === 'archer' && distToBoss <= 280) {
+        // 궁수: 원거리 화살 발사
+        projectiles.push({
+          x: u.x,
+          y: u.y,
+          vx: ((boss.x - u.x) / distToBoss) * 8,
+          vy: ((boss.y - u.y) / distToBoss) * 8,
+          dmg: 14,
+          life: 45
+        });
+        u.cooldown = 60;
+      } else if ((u.role === 'pike1' || u.role === 'pike2') && distToBoss <= 135) {
+        // 2열 창병: 긴 사거리로 1열과 2열 동시 찌르기
+        boss.hp -= 13;
+        u.cooldown = 50;
+        u.thrustAnim = 12;
+        spawnDamageText(boss.x, boss.y, '-13', '#6ee7b7');
+      } else if ((u.role === 'cav_lead' || u.role === 'cav_wing') && distToBoss <= 105) {
+        // 쐐기 기마병: 돌진 충격량 집중
+        const isLead = u.role === 'cav_lead';
+        const dmg = isLead ? 28 : 18;
+        boss.hp -= dmg;
+        u.cooldown = 65;
+        u.thrustAnim = 14;
+        spawnDamageText(boss.x, boss.y, `-${dmg}!`, '#fcd34d');
+      }
+    }
+  });
+
+  // 3. 투사체 업데이트
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+
+    if (Math.hypot(boss.x - p.x, boss.y - p.y) <= boss.r) {
+      boss.hp -= p.dmg;
+      spawnDamageText(boss.x, boss.y, `-${p.dmg}`, '#4ade80');
+      projectiles.splice(i, 1);
+      continue;
+    }
+    if (p.life <= 0) projectiles.splice(i, 1);
+  }
+
+  // 4. 보스 AI (일반 공격 및 광역 장판 패턴)
+  boss.attackTimer++;
+  if (!boss.aoeCharging) {
+    // 일반 단일 공격 (가장 가까운 전열 유닛 우선 타격)
+    if (boss.attackTimer % 75 === 0 && aliveCount > 0) {
+      let closest = null;
+      let minD = 150;
+      units.forEach(u => {
+        if (!u.alive) return;
+        const d = Math.hypot(boss.x - u.x, boss.y - u.y);
+        if (d < minD) {
+          minD = d;
+          closest = u;
+        }
+      });
+      if (closest) {
+        // 탱커는 피해 50% 경감
+        const rawDmg = 28;
+        const finalDmg = closest.role === 'tank' ? Math.round(rawDmg * 0.45) : rawDmg;
+        closest.hp -= finalDmg;
+        spawnDamageText(closest.x, closest.y, `-${finalDmg}`, '#f87171');
+        effects.push({ type: 'slash', x: closest.x, y: closest.y, life: 15 });
+        if (closest.hp <= 0) {
+          closest.alive = false;
+        }
+      }
+    }
+
+    // 주기적으로 광역기 시전
+    if (boss.attackTimer >= 260 && aliveCount > 0) {
+      boss.aoeCharging = true;
+      boss.aoeTimer = 0;
+      boss.attackTimer = 0;
+      document.getElementById('status-msg').textContent = '⚠️ 경고! 보스가 광역 충격파를 충전합니다! [Space]로 토큰을 회수해 후퇴하세요!';
+      document.getElementById('status-msg').style.color = '#f87171';
+    }
+  } else {
+    boss.aoeTimer++;
+    if (boss.aoeTimer >= boss.aoeMaxTime) {
+      // 광역 폭발 실행
+      boss.aoeCharging = false;
+      effects.push({ type: 'boom', x: boss.x, y: boss.y, r: boss.aoeRadius, life: 25 });
+      document.getElementById('status-msg').textContent = '전투 진행 중...';
+      document.getElementById('status-msg').style.color = '#94a3b8';
+
+      units.forEach(u => {
+        if (!u.alive) return;
+        if (Math.hypot(boss.x - u.x, boss.y - u.y) <= boss.aoeRadius) {
+          const dmg = u.role === 'tank' ? 35 : 65;
+          u.hp -= dmg;
+          spawnDamageText(u.x, u.y, `-${dmg}`, '#ef4444');
+          if (u.hp <= 0) u.alive = false;
+        }
+      });
+    }
+  }
+
+  // 5. 이펙트 업데이트
+  for (let i = effects.length - 1; i >= 0; i--) {
+    effects[i].life--;
+    if (effects[i].type === 'text') effects[i].y -= 0.7;
+    if (effects[i].life <= 0) effects.splice(i, 1);
+  }
+
+  // 6. UI 및 승패 판정
+  const currentAlive = units.filter(u => u.alive).length;
+  document.getElementById('unit-count').textContent = `${currentAlive} / 8`;
+  const hpPct = Math.max(0, (boss.hp / boss.maxHp) * 100);
+  document.getElementById('boss-hp-bar').style.width = `${hpPct}%`;
+
+  if (boss.hp <= 0) {
+    gameState = 'win';
+    showEndScreen('🏆 전술 승리!', '앵커 진형과 토큰 통제로 거대 보스를 완벽히 제압했습니다.');
+  } else if (currentAlive === 0) {
+    gameState = 'lose';
+    showEndScreen('💀 부대 전멸', '보스의 광역 공격에 부대가 전멸했습니다. 토큰 회수로 회피해 보세요!');
+  }
+}
+
+function showEndScreen(title, desc) {
+  document.getElementById('endTitle').textContent = title;
+  document.getElementById('endDesc').textContent = desc;
+  document.getElementById('endOverlay').classList.remove('hidden');
+}
+
+function resetGame() {
+  boss.hp = boss.maxHp;
+  boss.attackTimer = 0;
+  boss.aoeCharging = false;
+  boss.aoeTimer = 0;
+  anchor.x = 240;
+  anchor.y = 270;
+  anchor.targetX = 240;
+  anchor.targetY = 270;
+  hasToken = true;
+  projectiles = [];
+  effects = [];
+  gameState = 'playing';
+  document.getElementById('endOverlay').classList.add('hidden');
+  document.getElementById('status-msg').textContent = '전투 진행 중...';
+  document.getElementById('status-msg').style.color = '#94a3b8';
+
+  const btn = document.getElementById('btn-token');
+  btn.classList.add('token-on');
+  document.getElementById('token-title').textContent = '🪙 공격 토큰: 보유 (교전 허용)';
+  document.getElementById('token-desc').textContent = '토큰 보유 시 교전 구역 진입 가능. 회수 시 즉시 안전거리로 후퇴!';
+
+  setFormation('tank_archer');
+  createUnits();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 배경 그리드
+  ctx.strokeStyle = 'rgba(30, 41, 59, 0.35)';
+  ctx.lineWidth = 1;
+  for (let gx = 0; gx < canvas.width; gx += 40) {
+    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
+  }
+  for (let gy = 0; gy < canvas.height; gy += 40) {
+    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
+  }
+
+  // 토큰 대기 경계 원 (외곽) & 교전 한계 원 (내곽)
+  ctx.save();
+  ctx.setLineDash([6, 6]);
+  ctx.strokeStyle = hasToken ? 'rgba(148, 163, 184, 0.2)' : 'rgba(250, 204, 21, 0.5)';
+  ctx.beginPath();
+  ctx.arc(boss.x, boss.y, 260, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = hasToken ? 'rgba(59, 130, 246, 0.4)' : 'rgba(239, 68, 68, 0.2)';
+  ctx.beginPath();
+  ctx.arc(boss.x, boss.y, 95, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // 보스 광역기 충전 장판
+  if (boss.aoeCharging) {
+    const progress = boss.aoeTimer / boss.aoeMaxTime;
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+    ctx.beginPath();
+    ctx.arc(boss.x, boss.y, boss.aoeRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
+    ctx.beginPath();
+    ctx.arc(boss.x, boss.y, boss.aoeRadius * progress, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(boss.x, boss.y, boss.aoeRadius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 앵커 목표 지점 표시
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+  ctx.beginPath();
+  ctx.moveTo(anchor.x, anchor.y);
+  ctx.lineTo(anchor.targetX, anchor.targetY);
+  ctx.stroke();
+
+  // 앵커 -> 보스 시선 보조선
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.18)';
+  ctx.beginPath();
+  ctx.moveTo(anchor.x, anchor.y);
+  ctx.lineTo(boss.x, boss.y);
+  ctx.stroke();
+
+  // 슬롯 가이드 점 (앵커 기준)
+  const slots = FORMATIONS[formation].slots;
+  const cos = Math.cos(anchor.angle);
+  const sin = Math.sin(anchor.angle);
+  slots.forEach((s, i) => {
+    if (!units[i] || !units[i].alive) return;
+    const sx = anchor.x + (s.ox * cos - s.oy * sin);
+    const sy = anchor.y + (s.ox * sin + s.oy * cos);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // 앵커 (Anchor) 렌더링
+  ctx.save();
+  ctx.translate(anchor.x, anchor.y);
+  ctx.rotate(anchor.angle);
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.moveTo(10, 0);
+  ctx.lineTo(-6, -6);
+  ctx.lineTo(-6, 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 보스 렌더링
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath();
+  ctx.arc(boss.x, boss.y, boss.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#fca5a5';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 13px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('BOSS', boss.x, boss.y + 5);
+
+  // 유닛 렌더링
+  units.forEach(u => {
+    if (!u.alive) return;
+
+    ctx.save();
+    ctx.translate(u.x, u.y);
+    ctx.rotate(anchor.angle);
+
+    // 공격 모션 전진 오프셋
+    const lunge = u.thrustAnim > 0 ? 6 : 0;
+    ctx.translate(lunge, 0);
+
+    // 역할별 외형 및 무기 표현
+    if (u.role === 'tank') {
+      ctx.fillStyle = '#2563eb';
+      ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+      // 방패
+      ctx.fillStyle = '#93c5fd';
+      ctx.fillRect(8, -10, 4, 20);
+    } else if (u.role === 'archer') {
+      ctx.fillStyle = '#16a34a';
+      ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
+      // 활
+      ctx.strokeStyle = '#bbf7d0';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(4, 0, 9, -Math.PI/2.5, Math.PI/2.5); ctx.stroke();
+    } else if (u.role === 'pike1' || u.role === 'pike2') {
+      ctx.fillStyle = u.role === 'pike1' ? '#0284c7' : '#0d9488';
+      ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
+      // 장창
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(24, 0); ctx.stroke();
+    } else {
+      // 기마병
+      ctx.fillStyle = u.role === 'cav_lead' ? '#f59e0b' : '#d97706';
+      ctx.beginPath();
+      ctx.moveTo(14, 0);
+      ctx.lineTo(-10, -8);
+      ctx.lineTo(-6, 0);
+      ctx.lineTo(-10, 8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 개별 유닛 체력바
+    const hpW = 20;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(u.x - hpW/2, u.y - 18, hpW, 3);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(u.x - hpW/2, u.y - 18, hpW * (u.hp / u.maxHp), 3);
+  });
+
+  // 화살 투사체 렌더링
+  projectiles.forEach(p => {
+    ctx.strokeStyle = '#bef264';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(p.x - p.vx * 1.5, p.y - p.vy * 1.5);
+    ctx.stroke();
+  });
+
+  // 이펙트 렌더링
+  effects.forEach(ef => {
+    if (ef.type === 'click') {
+      ctx.strokeStyle = `rgba(250, 204, 21, ${ef.life / 20})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, (21 - ef.life) * 1.2, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (ef.type === 'boom') {
+      ctx.fillStyle = `rgba(239, 68, 68, ${(ef.life / 25) * 0.45})`;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, ef.r, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (ef.type === 'text') {
+      ctx.fillStyle = ef.color;
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ef.text, ef.x, ef.y);
+    }
+  });
+
+  requestAnimationFrame(() => {
+    update();
+    draw();
+  });
+}
+
+createUnits();
+draw();
+</script>
+</body>
+</html>

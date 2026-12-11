@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>GOAP AI 실시간 탑뷰 슈팅 게임</title>
+<style>
+  body {
+    margin: 0;
+    background-color: #121212;
+    color: #e0e0e0;
+    font-family: 'Malgun Gothic', sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #container {
+    display: flex;
+    gap: 15px;
+    background: #1e1e1e;
+    padding: 15px;
+    border-radius: 10px;
+    box-shadow: 0 0 20px rgba(0,0,0,0.8);
+  }
+  canvas {
+    background-color: #252526;
+    border: 2px solid #444;
+    border-radius: 5px;
+    cursor: crosshair;
+  }
+  #ui-panel {
+    width: 310px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .box {
+    background: #2d2d30;
+    padding: 10px;
+    border-radius: 6px;
+    border-left: 4px solid #007acc;
+  }
+  .box h3 {
+    margin: 0 0 8px 0;
+    font-size: 14px;
+    color: #4fc1ff;
+  }
+  .state-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .badge {
+    padding: 3px 6px;
+    border-radius: 4px;
+    font-weight: bold;
+    text-align: center;
+  }
+  .true { background: #2e7d32; color: #fff; }
+  .false { background: #c62828; color: #fff; }
+  .plan-step {
+    background: #3e3e42;
+    padding: 5px 8px;
+    margin-bottom: 4px;
+    border-radius: 4px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .plan-active {
+    border: 1px solid #ffd54f;
+    color: #ffd54f;
+    font-weight: bold;
+  }
+  button {
+    background: #007acc;
+    color: white;
+    border: none;
+    padding: 8px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: bold;
+  }
+  button:hover { background: #005f9e; }
+  .controls { font-size: 12px; color: #aaa; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<div id="container">
+  <canvas id="gameCanvas" width="750" height="580"></canvas>
+  
+  <div id="ui-panel">
+    <button onclick="resetGame()" style="background:#388e3c;">🔄 게임 재시작</button>
+
+    <div class="box" style="border-color: #ef5350;">
+      <h3 style="color: #ef5350;">🤖 AI 월드 상태 (World State)</h3>
+      <div class="state-grid" id="ai-states"></div>
+    </div>
+
+    <div class="box" style="border-color: #ffd54f;">
+      <h3 style="color: #ffd54f;">🧠 GOAP 최적 행동 계획 (최소 비용)</h3>
+      <div>목표: <strong id="ai-goal">-</strong></div>
+      <div>총 비용(Cost): <strong id="ai-cost">0</strong></div>
+      <div id="ai-plan" style="margin-top:6px;"></div>
+    </div>
+
+    <div class="box">
+      <h3>📊 실시간 수치</h3>
+      <div id="stats-info"></div>
+    </div>
+
+    <div class="box" style="border-color: #888;">
+      <h3>🎮 조작 방법 (플레이어)</h3>
+      <div class="controls">
+        • <b>WASD</b> : 이동 (엄폐물 뒤로 숨기 가능)<br>
+        • <b>마우스 좌클릭</b> : 사격 (AI에게 제압 상태 부여)<br>
+        • <b>R 키</b> : 수동 재장전<br>
+        • 파란색 박스는 탄약 보급품입니다.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let keys = {};
+let mouse = { x: 0, y: 0, down: false };
+let bullets = [];
+let grenades = [];
+let explosions = [];
+let ammoPacks = [];
+
+const covers = [
+  { x: 200, y: 150, w: 40, h: 110 },
+  { x: 200, y: 340, w: 40, h: 110 },
+  { x: 510, y: 150, w: 40, h: 110 },
+  { x: 510, y: 340, w: 40, h: 110 },
+  { x: 355, y: 240, w: 40, h: 100 }
+];
+
+let player, ai;
+
+function resetGame() {
+  bullets = [];
+  grenades = [];
+  explosions = [];
+  ammoPacks = [
+    { x: 100, y: 100, active: true, timer: 0 },
+    { x: 650, y: 100, active: true, timer: 0 },
+    { x: 100, y: 480, active: true, timer: 0 },
+    { x: 650, y: 480, active: true, timer: 0 }
+  ];
+
+  player = {
+    x: 120, y: 290, r: 16, speed: 3.2,
+    hp: 100, maxHp: 100,
+    mag: 10, maxMag: 10,
+    fireCooldown: 0, reloadTimer: 0
+  };
+
+  ai = {
+    x: 630, y: 290, r: 16, speed: 2.5,
+    hp: 120, maxHp: 120,
+    mag: 6, maxMag: 6,
+    reserveAmmo: 6,
+    grenades: 2,
+    suppression: 0,
+    fireCooldown: 0,
+    actionTimer: 0,
+    currentPlan: [],
+    currentGoal: "적 제압 및 처치",
+    planCost: 0
+  };
+}
+
+const GOAP_ACTIONS = [
+  {
+    name: "사격",
+    preconditions: { 장전: true, 엄폐: false },
+    effects: { 적타격: true },
+    getCost: (ws, ai) => ws.근처적 ? 4 : 2
+  },
+  {
+    name: "재장전",
+    preconditions: { 장전: false, 탄약: true },
+    effects: { 장전: true },
+    getCost: (ws, ai) => ws.근처적 ? 5 : 2
+  },
+  {
+    name: "탄약 줍기",
+    preconditions: { 탄약: false },
+    effects: { 탄약: true },
+    getCost: (ws, ai) => {
+      let nearest = getNearestAmmo(ai);
+      if (!nearest) return 999;
+      return 2 + (dist(ai, nearest) / 150);
+    }
+  },
+  {
+    name: "수류탄 던지기",
+    preconditions: { 수류탄: true, 근처적: false },
+    effects: { 적타격: true },
+    getCost: (ws, ai) => isPlayerInCover() ? 1.5 : 4.5
+  },
+  {
+    name: "다가가기",
+    preconditions: { 근처적: false },
+    effects: { 근처적: true, 엄폐: false },
+    getCost: (ws, ai) => {
+      if (!ws.장전 && !ws.탄약 && !ws.수류탄) return 1;
+      return 3 + (dist(ai, player) / 200);
+    }
+  },
+  {
+    name: "근접 공격",
+    preconditions: { 근처적: true },
+    effects: { 적타격: true },
+    getCost: (ws, ai) => 1.5
+  },
+  {
+    name: "엄폐",
+    preconditions: { 제압: true, 엄폐: false },
+    effects: { 엄폐: true, 제압: false },
+    getCost: (ws, ai) => 1
+  }
+];
+
+function getWorldState(ai) {
+  return {
+    장전: ai.mag > 0,
+    탄약: ai.reserveAmmo > 0,
+    수류탄: ai.grenades > 0,
+    근처적: dist(ai, player) < 75,
+    엄폐: isEntityInCover(ai),
+    제압: ai.suppression >= 50,
+    적타격: false
+  };
+}
+
+function planGOAP(startState, goalState, ai) {
+  let openList = [{
+    state: { ...startState },
+    actions: [],
+    cost: 0
+  }];
+
+  let bestPlan = null;
+  let minCost = Infinity;
+
+  while (openList.length > 0) {
+    openList.sort((a, b) => a.cost - b.cost);
+    let current = openList.shift();
+
+    if (current.cost >= minCost) continue;
+
+    let goalMet = true;
+    for (let key in goalState) {
+      if (current.state[key] !== goalState[key]) {
+        goalMet = false;
+        break;
+      }
+    }
+
+    if (goalMet) {
+      minCost = current.cost;
+      bestPlan = current;
+      continue;
+    }
+
+    if (current.actions.length >= 4) continue;
+
+    for (let action of GOAP_ACTIONS) {
+      let canRun = true;
+      for (let pre in action.preconditions) {
+        if (current.state[pre] !== action.preconditions[pre]) {
+          canRun = false;
+          break;
+        }
+      }
+
+      if (canRun) {
+        let stepCost = action.getCost(current.state, ai);
+        if (stepCost >= 900) continue;
+
+        let nextState = { ...current.state, ...action.effects };
+        openList.push({
+          state: nextState,
+          actions: [...current.actions, { name: action.name, cost: stepCost.toFixed(1) }],
+          cost: current.cost + stepCost
+        });
+      }
+    }
+  }
+  return bestPlan;
+}
+
+function updateAI() {
+  if (ai.hp <= 0 || player.hp <= 0) return;
+
+  ai.suppression = Math.max(0, ai.suppression - (isEntityInCover(ai) ? 0.6 : 0.15));
+  if (ai.fireCooldown > 0) ai.fireCooldown--;
+
+  let ws = getWorldState(ai);
+  let goal = ws.제압 ? { 제압: false } : { 적타격: true };
+  ai.currentGoal = ws.제압 ? "생존 (제압 회피 및 엄폐)" : "적 타격 (공격 수행)";
+
+  let planResult = planGOAP(ws, goal, ai);
+  
+  if (planResult && planResult.actions.length > 0) {
+    ai.currentPlan = planResult.actions;
+    ai.planCost = planResult.cost.toFixed(1);
+    executeAction(ai.currentPlan[0].name);
+  } else {
+    ai.currentPlan = [{ name: "대기/회피 이동", cost: "0" }];
+    ai.planCost = "0";
+    moveTowards(ai, player.x, player.y, -1);
+  }
+
+  updateUI(ws);
+}
+
+function executeAction(actionName) {
+  switch (actionName) {
+    case "사격":
+      if (hasLineOfSight(ai, player)) {
+        if (ai.fireCooldown <= 0 && ai.mag > 0) {
+          shootBullet(ai, player.x, player.y, 'ai');
+          ai.mag--;
+          ai.fireCooldown = 28;
+        }
+      } else {
+        moveTowards(ai, player.x, player.y, 1);
+      }
+      break;
+
+    case "재장전":
+      ai.actionTimer++;
+      if (ai.actionTimer >= 60) {
+        let needed = ai.maxMag - ai.mag;
+        let take = Math.min(needed, ai.reserveAmmo);
+        ai.mag += take;
+        ai.reserveAmmo -= take;
+        ai.actionTimer = 0;
+      }
+      break;
+
+    case "탄약 줍기":
+      let pack = getNearestAmmo(ai);
+      if (pack) {
+        moveTowards(ai, pack.x, pack.y, 1);
+      }
+      break;
+
+    case "수류탄 던지기":
+      if (ai.fireCooldown <= 0 && ai.grenades > 0) {
+        grenades.push({
+          x: ai.x, y: ai.y,
+          tx: player.x, ty: player.y,
+          timer: 75
+        });
+        ai.grenades--;
+        ai.fireCooldown = 60;
+      }
+      break;
+
+    case "다가가기":
+      moveTowards(ai, player.x, player.y, 1.15);
+      break;
+
+    case "근접 공격":
+      if (ai.fireCooldown <= 0 && dist(ai, player) < 80) {
+        player.hp = Math.max(0, player.hp - 22);
+        explosions.push({ x: player.x, y: player.y, r: 25, alpha: 1 });
+        ai.fireCooldown = 45;
+      } else {
+        moveTowards(ai, player.x, player.y, 1.2);
+      }
+      break;
+
+    case "엄폐":
+      let coverPos = getBestCoverPosition(ai, player);
+      if (coverPos) {
+        moveTowards(ai, coverPos.x, coverPos.y, 1.25);
+      }
+      break;
+  }
+}
+
+function dist(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function moveTowards(entity, tx, ty, mult = 1) {
+  let angle = Math.atan2(ty - entity.y, tx - entity.x);
+  let vx = Math.cos(angle) * entity.speed * mult;
+  let vy = Math.sin(angle) * entity.speed * mult;
+  moveWithCollision(entity, vx, vy);
+}
+
+function moveWithCollision(ent, vx, vy) {
+  ent.x = Math.max(ent.r, Math.min(canvas.width - ent.r, ent.x + vx));
+  for (let c of covers) {
+    if (circleRectCollide(ent, c)) ent.x -= vx;
+  }
+  ent.y = Math.max(ent.r, Math.min(canvas.height - ent.r, ent.y + vy));
+  for (let c of covers) {
+    if (circleRectCollide(ent, c)) ent.y -= vy;
+  }
+}
+
+function circleRectCollide(circle, rect) {
+  let closestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.w));
+  let closestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.h));
+  let dx = circle.x - closestX;
+  let dy = circle.y - closestY;
+  return (dx * dx + dy * dy) < (circle.r * circle.r);
+}
+
+function isEntityInCover(ent) {
+  let threat = (ent === ai) ? player : ai;
+  for (let c of covers) {
+    if (dist(ent, { x: c.x + c.w/2, y: c.y + c.h/2 }) < 85) {
+      if (!hasLineOfSight(threat, ent)) return true;
+    }
+  }
+  return false;
+}
+
+function isPlayerInCover() {
+  return !hasLineOfSight(ai, player);
+}
+
+function getBestCoverPosition(seeker, threat) {
+  let best = null;
+  let minD = Infinity;
+  for (let c of covers) {
+    let cx = c.x + c.w / 2;
+    let cy = c.y + c.h / 2;
+    let angleFromThreat = Math.atan2(cy - threat.y, cx - threat.x);
+    let safeX = cx + Math.cos(angleFromThreat) * 45;
+    let safeY = cy + Math.sin(angleFromThreat) * 45;
+    let d = dist(seeker, { x: safeX, y: safeY });
+    if (d < minD) {
+      minD = d;
+      best = { x: safeX, y: safeY };
+    }
+  }
+  return best;
+}
+
+function getNearestAmmo(ent) {
+  let best = null;
+  let minD = Infinity;
+  for (let p of ammoPacks) {
+    if (p.active) {
+      let d = dist(ent, p);
+      if (d < minD) { minD = d; best = p; }
+    }
+  }
+  return best;
+}
+
+function hasLineOfSight(a, b) {
+  let steps = 20;
+  for (let i = 1; i < steps; i++) {
+    let px = a.x + (b.x - a.x) * (i / steps);
+    let py = a.y + (b.y - a.y) * (i / steps);
+    for (let c of covers) {
+      if (px > c.x && px < c.x + c.w && py > c.y && py < c.y + c.h) return false;
+    }
+  }
+  return true;
+}
+
+function shootBullet(shooter, tx, ty, owner) {
+  let angle = Math.atan2(ty - shooter.y, tx - shooter.x);
+  bullets.push({
+    x: shooter.x + Math.cos(angle) * 20,
+    y: shooter.y + Math.sin(angle) * 20,
+    vx: Math.cos(angle) * 9,
+    vy: Math.sin(angle) * 9,
+    owner: owner
+  });
+}
+
+function update() {
+  if (player.hp > 0 && ai.hp > 0) {
+    let vx = 0, vy = 0;
+    if (keys['KeyW']) vy -= player.speed;
+    if (keys['KeyS']) vy += player.speed;
+    if (keys['KeyA']) vx -= player.speed;
+    if (keys['KeyD']) vx += player.speed;
+    moveWithCollision(player, vx, vy);
+
+    if (player.fireCooldown > 0) player.fireCooldown--;
+    if (player.reloadTimer > 0) {
+      player.reloadTimer--;
+      if (player.reloadTimer === 0) player.mag = player.maxMag;
+    }
+    if (keys['KeyR'] && player.mag < player.maxMag && player.reloadTimer === 0) {
+      player.reloadTimer = 45;
+    }
+    if (mouse.down && player.fireCooldown <= 0 && player.reloadTimer === 0) {
+      if (player.mag > 0) {
+        shootBullet(player, mouse.x, mouse.y, 'player');
+        player.mag--;
+        player.fireCooldown = 14;
+      } else {
+        player.reloadTimer = 45;
+      }
+    }
+
+    updateAI();
+  }
+
+  for (let p of ammoPacks) {
+    if (!p.active) {
+      p.timer--;
+      if (p.timer <= 0) p.active = true;
+    } else {
+      if (dist(ai, p) < ai.r + 14) {
+        p.active = false;
+        p.timer = 300;
+        ai.reserveAmmo += 6;
+      }
+      if (dist(player, p) < player.r + 14) {
+        p.active = false;
+        p.timer = 300;
+        player.mag = player.maxMag;
+      }
+    }
+  }
+
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    let b = bullets[i];
+    b.x += b.vx;
+    b.y += b.vy;
+
+    let hitCover = false;
+    for (let c of covers) {
+      if (b.x > c.x && b.x < c.x + c.w && b.y > c.y && b.y < c.y + c.h) {
+        hitCover = true; break;
+      }
+    }
+    if (hitCover || b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) {
+      bullets.splice(i, 1); continue;
+    }
+
+    if (b.owner === 'player') {
+      if (dist(b, ai) < ai.r + 4) {
+        ai.hp = Math.max(0, ai.hp - 12);
+        ai.suppression = Math.min(100, ai.suppression + 35);
+        bullets.splice(i, 1);
+      } else if (dist(b, ai) < 95) {
+        ai.suppression = Math.min(100, ai.suppression + 1.8);
+      }
+    } else if (b.owner === 'ai' && dist(b, player) < player.r + 4) {
+      player.hp = Math.max(0, player.hp - 10);
+      bullets.splice(i, 1);
+    }
+  }
+
+  for (let i = grenades.length - 1; i >= 0; i--) {
+    let g = grenades[i];
+    g.x += (g.tx - g.x) * 0.08;
+    g.y += (g.ty - g.y) * 0.08;
+    g.timer--;
+    if (g.timer <= 0) {
+      explosions.push({ x: g.x, y: g.y, r: 85, alpha: 1 });
+      if (dist(g, player) < 85) player.hp = Math.max(0, player.hp - 35);
+      grenades.splice(i, 1);
+    }
+  }
+
+  for (let i = explosions.length - 1; i >= 0; i--) {
+    explosions[i].alpha -= 0.04;
+    if (explosions[i].alpha <= 0) explosions.splice(i, 1);
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = '#2f2f32';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 50) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
+  for (let y = 0; y < canvas.height; y += 50) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+
+  ctx.fillStyle = '#555';
+  ctx.strokeStyle = '#777';
+  for (let c of covers) {
+    ctx.fillRect(c.x, c.y, c.w, c.h);
+    ctx.strokeRect(c.x, c.y, c.w, c.h);
+  }
+
+  for (let p of ammoPacks) {
+    if (p.active) {
+      ctx.fillStyle = '#29b6f6';
+      ctx.fillRect(p.x - 10, p.y - 10, 20, 20);
+      ctx.fillStyle = '#000';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('AMMO', p.x - 16, p.y - 14);
+    }
+  }
+
+  ctx.fillStyle = '#42a5f5';
+  ctx.beginPath(); ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.fillText('PLAYER', player.x - 20, player.y - 22);
+
+  ctx.fillStyle = '#ef5350';
+  ctx.beginPath(); ctx.arc(ai.x, ai.y, ai.r, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = '#333';
+  ctx.fillRect(ai.x - 20, ai.y - 30, 40, 5);
+  ctx.fillStyle = '#ffd54f';
+  ctx.fillRect(ai.x - 20, ai.y - 30, (ai.suppression / 100) * 40, 5);
+
+  if (ai.currentPlan.length > 0) {
+    ctx.fillStyle = '#ffd54f';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(`[${ai.currentPlan[0].name}]`, ai.x - 25, ai.y - 36);
+  }
+
+  for (let b of bullets) {
+    ctx.fillStyle = b.owner === 'player' ? '#81d4fa' : '#ff8a80';
+    ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI * 2); ctx.fill();
+  }
+
+  for (let g of grenades) {
+    ctx.fillStyle = '#66bb6a';
+    ctx.beginPath(); ctx.arc(g.x, g.y, 6, 0, Math.PI * 2); ctx.fill();
+  }
+
+  for (let e of explosions) {
+    ctx.fillStyle = `rgba(255, 112, 67, ${e.alpha})`;
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  if (player.hp <= 0 || ai.hp <= 0) {
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 36px sans-serif';
+    let msg = player.hp <= 0 ? "AI 승리! (GOAP 작전 성공)" : "플레이어 승리!";
+    ctx.fillText(msg, 180, 290);
+  }
+}
+
+function updateUI(ws) {
+  const stateContainer = document.getElementById('ai-states');
+  stateContainer.innerHTML = '';
+  const keysToShow = ['장전', '탄약', '수류탄', '근처적', '엄폐', '제압'];
+
+  keysToShow.forEach(k => {
+    let val = ws[k];
+    stateContainer.innerHTML += `<div class="badge ${val ? 'true' : 'false'}">${k}: ${val ? 'TRUE' : 'FALSE'}</div>`;
+  });
+
+  document.getElementById('ai-goal').innerText = ai.currentGoal;
+  document.getElementById('ai-cost').innerText = ai.planCost;
+
+  const planContainer = document.getElementById('ai-plan');
+  planContainer.innerHTML = '';
+  ai.currentPlan.forEach((step, idx) => {
+    planContainer.innerHTML += `<div class="plan-step ${idx === 0 ? 'plan-active' : ''}"><span>${idx + 1}. ${step.name}</span><span>비용: ${step.cost}</span></div>`;
+  });
+
+  document.getElementById('stats-info').innerHTML = `플레이어 HP: <b>${player.hp}</b> | 탄창: <b>${player.mag}/${player.maxMag}</b> ${player.reloadTimer > 0 ? '(재장전중)' : ''}<br>AI HP: <b>${ai.hp}</b> | 탄창: <b>${ai.mag}</b> (예비: ${ai.reserveAmmo}) | 수류탄: <b>${ai.grenades}</b><br>AI 제압 수치: <b>${Math.round(ai.suppression)}%</b> (50% 이상 시 제압 상태)`;
+}
+
+window.addEventListener('keydown', e => keys[e.code] = true);
+window.addEventListener('keyup', e => keys[e.code] = false);
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+});
+canvas.addEventListener('mousedown', () => mouse.down = true);
+window.addEventListener('mouseup', () => mouse.down = false);
+
+resetGame();
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>

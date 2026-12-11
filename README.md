@@ -23,6 +23,7 @@
 | 2026-12-07 | 콘솔 애니메이션 게임 구현 | [ConsoleAnimation](./docs/게임분석실습/애니메이션/template/game-analysis.md) |
 | 2026-12-08 | 게임 카메라 기능 분석 | [카메라](./docs/게임분석실습/카메라/카메라.md) |
 | 2026-12-10 | 게임 수학 | [게임수학의 정석](./docs/게임분석실습/게임수학/게임수학.md) |
+| 2026-12-11 | 게임 AI | [게임 AI](./docs/게임분석실습/게임AI/게임AI.md)
 
 ## 바로가기
 ![alt text](assets/navigation-banner.svg)

@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>AI Fun Design: Stealth & Auto-Sim Lab</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  body { display: flex; height: 100vh; background: #121418; color: #e0e6ed; overflow: hidden; }
+  
+  /* 왼쪽 게임 캔버스 영역 */
+  #game-container { flex: 1; position: relative; display: flex; justify-content: center; align-items: center; background: #0d0f12; }
+  canvas { background: #1a1d24; border: 2px solid #2c323d; box-shadow: 0 0 30px rgba(0,0,0,0.8); }
+  
+  /* 상단 HUD */
+  #hud { position: absolute; top: 15px; left: 20px; background: rgba(18, 20, 24, 0.85); padding: 12px 18px; border-radius: 8px; border: 1px solid #303642; pointer-events: none; }
+  #hud h2 { font-size: 16px; color: #4dabf7; margin-bottom: 6px; }
+  #hud p { font-size: 13px; color: #adb5bd; line-height: 1.5; }
+  .key { display: inline-block; background: #2b303b; color: #fff; padding: 1px 6px; border-radius: 4px; font-weight: bold; font-size: 11px; border: 1px solid #495057; }
+
+  /* 오른쪽 제어 UI (슬라이더 노드 & 자동화 패널) */
+  #ui-panel { width: 380px; background: #181b20; border-left: 1px solid #2c323d; padding: 20px; display: flex; flex-direction: column; gap: 18px; overflow-y: auto; }
+  .panel-section { background: #21252b; padding: 15px; border-radius: 8px; border: 1px solid #2f3540; }
+  .panel-title { font-size: 14px; font-weight: bold; color: #63e6be; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2f3540; padding-bottom: 6px; }
+  
+  /* 슬라이더 노드 스타일 */
+  .slider-node { margin-bottom: 14px; }
+  .slider-header { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }
+  .slider-val { color: #ffd43b; font-weight: bold; }
+  input[type=range] { width: 100%; accent-color: #4dabf7; cursor: pointer; }
+  .desc { font-size: 11px; color: #868e96; margin-top: 3px; }
+
+  /* 버튼 및 토글 */
+  .btn-group { display: flex; gap: 8px; margin-top: 10px; }
+  button { flex: 1; padding: 10px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; transition: 0.2s; font-size: 13px; }
+  .btn-primary { background: #339af0; color: #fff; }
+  .btn-primary:hover { background: #228be6; }
+  .btn-sim { background: #20c997; color: #121418; }
+  .btn-sim:hover { background: #12b886; }
+  
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; margin-bottom: 10px; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: #20c997; cursor: pointer; }
+
+  /* 시뮬레이션 로그 테이블 */
+  #log-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  #log-table th, #log-table td { border-bottom: 1px solid #2f3540; padding: 6px 4px; text-align: center; }
+  #log-table th { color: #868e96; }
+  .win { color: #51cf66; font-weight: bold; }
+  .lose { color: #ff6b6b; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <div id="hud">
+    <h2>STEALTH AI LAB (원칙 1·2·3 검증)</h2>
+    <p>
+      이동: <span class="key">WASD</span> | 소음기 사격: <span class="key">좌클릭</span> | 배후 암살: <span class="key">F</span><br>
+      문 개폐: <span class="key">E</span> | 소음 미끼(기만): <span class="key">Q</span> | 시체 운반: <span class="key">C</span> | 혈흔 제거: <span class="key">R</span><br>
+      <span style="color:#b197fc;">■ 보라색 구역: 암흑 엄폐물 (기척 제거 & Think 기만)</span>
+    </p>
+  </div>
+  <canvas id="gameCanvas" width="900" height="680"></canvas>
+</div>
+
+<div id="ui-panel">
+  <!-- AI 파라미터 슬라이더 노드 -->
+  <div class="panel-section">
+    <div class="panel-title">🎛️ 경비병 AI 파라미터 노드</div>
+    
+    <div class="slider-node">
+      <div class="slider-header">
+        <span>1. 경비병 시야각 (FOV)</span>
+        <span class="slider-val" id="val-fov">75°</span>
+      </div>
+      <input type="range" id="slider-fov" min="30" max="150" value="75">
+      <div class="desc">시야 부채꼴의 각도 (넓을수록 발각 위험 증가)</div>
+    </div>
+
+    <div class="slider-node">
+      <div class="slider-header">
+        <span>2. 차오름 배율 (인지 속도)</span>
+        <span class="slider-val" id="val-fill">1.0x</span>
+      </div>
+      <input type="range" id="slider-fill" min="0.2" max="3.0" step="0.1" value="1.0">
+      <div class="desc">[원칙1] Sense 게이지가 차오르는 속도 배율</div>
+    </div>
+
+    <div class="slider-node">
+      <div class="slider-header">
+        <span>3. 패트롤 중 대기 시간</span>
+        <span class="slider-val" id="val-wait">2.0초</span>
+      </div>
+      <input type="range" id="slider-wait" min="0.5" max="5.0" step="0.5" value="2.0">
+      <div class="desc">웨이포인트 도착 후 주변을 살피며 멈추는 시간</div>
+    </div>
+  </div>
+
+  <!-- AI 재미 원칙 안내 -->
+  <div class="panel-section">
+    <div class="panel-title">🧠 적용된 AI 디자인 원칙</div>
+    <p style="font-size:12px; color:#ced4da; line-height:1.5;">
+      • <b>원칙1 (예고):</b> 감지 100% 후 <b>1.2초간 THINK(조준)</b> 시간 부여.<br>
+      • <b>원칙2 (지연):</b> 교전 돌입 시 첫 발은 <b>100% 빗나가는 경고사격</b> 발사.<br>
+      • <b>원칙3 (기만):</b> THINK 중 <b>암흑 엄폐물</b> 진입 시 AI가 플레이어를 놓치고 수색(Search)으로 전환.
+    </p>
+  </div>
+
+  <!-- 플레이어 AI 자동화 및 확률 측정 -->
+  <div class="panel-section">
+    <div class="panel-title">🤖 자동화 AI & 클리어 확률 분석</div>
+    <div class="toggle-row">
+      <span>플레이어 AI 자동 조종 모드</span>
+      <input type="checkbox" id="chk-auto">
+    </div>
+    <div class="toggle-row">
+      <span>시뮬레이션 배속 (5x)</span>
+      <input type="checkbox" id="chk-fast">
+    </div>
+    <div class="btn-group">
+      <button class="btn-primary" onclick="resetGame()">스테이지 리셋</button>
+      <button class="btn-sim" onclick="startBatchSim(10)">10회 자동 측정</button>
+    </div>
+
+    <div style="margin-top:15px; font-size:13px; display:flex; justify-content:space-between;">
+      <span>누적 시도: <b id="stat-total">0</b>회</span>
+      <span>클리어 성공률: <b id="stat-rate" style="color:#51cf66;">0%</b></span>
+    </div>
+
+    <table id="log-table">
+      <thead>
+        <tr>
+          <th>시야각</th>
+          <th>차오름</th>
+          <th>대기</th>
+          <th>성공률</th>
+        </tr>
+      </thead>
+      <tbody id="log-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const sliderFov = document.getElementById('slider-fov');
+const sliderFill = document.getElementById('slider-fill');
+const sliderWait = document.getElementById('slider-wait');
+const chkAuto = document.getElementById('chk-auto');
+const chkFast = document.getElementById('chk-fast');
+
+let config = {
+  fov: 75,
+  fillRate: 1.0,
+  waitTime: 2.0
+};
+
+sliderFov.oninput = () => { config.fov = +sliderFov.value; document.getElementById('val-fov').innerText = config.fov + '°'; };
+sliderFill.oninput = () => { config.fillRate = +sliderFill.value; document.getElementById('val-fill').innerText = config.fillRate.toFixed(1) + 'x'; };
+sliderWait.oninput = () => { config.waitTime = +sliderWait.value; document.getElementById('val-wait').innerText = config.waitTime.toFixed(1) + '초'; };
+
+let keys = {};
+let mouse = { x: 0, y: 0 };
+let stats = { total: 0, wins: 0 };
+let batchRemaining = 0;
+let batchStats = { total: 0, wins: 0 };
+
+let walls = [];
+let doors = [];
+let darkZones = [];
+let bullets = [];
+let decoys = [];
+let bloodStains = [];
+let reinforcementCalled = false;
+let gameOver = false;
+let gameWin = false;
+let simTimer = 0;
+
+let player = {};
+let guards = [];
+
+function initMap() {
+  walls = [
+    { x: 0, y: 0, w: 900, h: 20 }, { x: 0, y: 660, w: 900, h: 20 },
+    { x: 0, y: 0, w: 20, h: 680 }, { x: 880, y: 0, w: 20, h: 680 },
+    { x: 220, y: 120, w: 20, h: 180 }, { x: 220, y: 380, w: 20, h: 180 },
+    { x: 440, y: 20, w: 20, h: 200 },  { x: 440, y: 460, w: 20, h: 200 },
+    { x: 640, y: 150, w: 20, h: 380 },
+    { x: 320, y: 280, w: 50, h: 50 },
+    { x: 520, y: 140, w: 50, h: 50 },
+    { x: 520, y: 480, w: 50, h: 50 },
+    { x: 750, y: 310, w: 60, h: 60 }
+  ];
+
+  doors = [
+    { x: 220, y: 300, w: 20, h: 80, open: false, type: 'swing' },
+    { x: 440, y: 220, w: 20, h: 240, open: false, type: 'slide' }
+  ];
+
+  darkZones = [
+    { x: 120, y: 100, w: 90, h: 90 },
+    { x: 300, y: 460, w: 110, h: 90 },
+    { x: 510, y: 290, w: 100, h: 100 },
+    { x: 740, y: 80, w: 110, h: 100 }
+  ];
+}
+
+function resetGame() {
+  initMap();
+  bullets = [];
+  decoys = [];
+  bloodStains = [];
+  reinforcementCalled = false;
+  gameOver = false;
+  gameWin = false;
+  simTimer = 0;
+
+  player = {
+    x: 80, y: 340, r: 12, speed: 170, hp: 100,
+    hidden: false, carrying: null, decoyCooldown: 0, shootCooldown: 0
+  };
+
+  guards = [
+    createGuard(340, 160, [{x:340, y:160}, {x:340, y:520}]),
+    createGuard(560, 220, [{x:560, y:220}, {x:560, y:440}]),
+    createGuard(760, 200, [{x:760, y:200}, {x:760, y:520}])
+  ];
+}
+
+function createGuard(x, y, waypoints) {
+  return {
+    x, y, r: 13, angle: 0,
+    state: 'PATROL',
+    awareness: 0,
+    stateTimer: 0,
+    waypoints, wpIndex: 0,
+    warningFired: false,
+    searchTarget: null,
+    carried: false
+  };
+}
+
+function getObstacles() {
+  let obs = [...walls];
+  doors.forEach(d => { if (!d.open) obs.push(d); });
+  return obs;
+}
+
+function circleRectCollide(cx, cy, cr, rect) {
+  let testX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+  let testY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+  let dist = Math.hypot(cx - testX, cy - testY);
+  return dist < cr;
+}
+
+function lineRectIntersect(x1, y1, x2, y2, rect) {
+  const lines = [
+    [rect.x, rect.y, rect.x + rect.w, rect.y],
+    [rect.x + rect.w, rect.y, rect.x + rect.w, rect.y + rect.h],
+    [rect.x + rect.w, rect.y + rect.h, rect.x, rect.y + rect.h],
+    [rect.x, rect.y + rect.h, rect.x, rect.y]
+  ];
+  for (let l of lines) {
+    if (lineIntersect(x1, y1, x2, y2, l[0], l[1], l[2], l[3])) return true;
+  }
+  return false;
+}
+
+function lineIntersect(x1, y1, x2, y2, x3, y3, x4, y4) {
+  let denom = (y4 - y3) * (x2 - x1) - (x4 - x3) * (y2 - y1);
+  if (denom === 0) return false;
+  let ua = ((x4 - x3) * (y1 - y3) - (y4 - y3) * (x1 - x3)) / denom;
+  let ub = ((x2 - x1) * (y1 - y3) - (y2 - y1) * (x1 - x3)) / denom;
+  return (ua >= 0 && ua <= 1 && ub >= 0 && ub <= 1);
+}
+
+function hasLineOfSight(x1, y1, x2, y2) {
+  for (let obs of getObstacles()) {
+    if (lineRectIntersect(x1, y1, x2, y2, obs)) return false;
+  }
+  return true;
+}
+
+function updatePlayerAI(dt) {
+  simTimer += dt;
+  if (simTimer > 45) {
+    endRound(false);
+    return;
+  }
+
+  doors.forEach(d => {
+    if (!d.open && Math.hypot(player.x - (d.x + d.w/2), player.y - (d.y + d.h/2)) < 55) {
+      d.open = true;
+    }
+  });
+
+  for (let b of bloodStains) {
+    if (Math.hypot(player.x - b.x, player.y - b.y) < 35) {
+      bloodStains = bloodStains.filter(item => item !== b);
+      return;
+    }
+  }
+
+  let aliveGuards = guards.filter(g => g.state !== 'DEAD');
+  if (aliveGuards.length === 0) return;
+
+  let dangerGuard = aliveGuards.find(g => g.state === 'THINK' || g.awareness > 60);
+  if (dangerGuard && !player.hidden) {
+    let nearestDark = darkZones.reduce((prev, curr) => {
+      let d1 = Math.hypot(player.x - (prev.x + prev.w/2), player.y - (prev.y + prev.h/2));
+      let d2 = Math.hypot(player.x - (curr.x + curr.w/2), player.y - (curr.y + curr.h/2));
+      return d2 < d1 ? curr : prev;
+    });
+    moveTowards(nearestDark.x + nearestDark.w/2, nearestDark.y + nearestDark.h/2, dt);
+    return;
+  }
+
+  let target = aliveGuards.reduce((prev, curr) =>
+    Math.hypot(player.x - curr.x, player.y - curr.y) < Math.hypot(player.x - prev.x, player.y - prev.y) ? curr : prev
+  );
+
+  let dist = Math.hypot(player.x - target.x, player.y - target.y);
+  let los = hasLineOfSight(player.x, player.y, target.x, target.y);
+
+  if (los && dist < 240 && player.shootCooldown <= 0) {
+    let angleToPlayer = Math.atan2(player.y - target.y, player.x - target.x);
+    let diff = Math.abs(normalizeAngle(target.angle - angleToPlayer));
+    if (diff > (config.fov * Math.PI / 180) * 0.5 || target.state === 'WAIT') {
+      shootSilencedPistol(target.x, target.y);
+      return;
+    }
+  }
+
+  if (los && dist < 260 && player.decoyCooldown <= 0 && target.state === 'PATROL') {
+    throwDecoy(target.x + 80, target.y + 80);
+  }
+
+  let backX = target.x - Math.cos(target.angle) * 35;
+  let backY = target.y - Math.sin(target.angle) * 35;
+  moveTowards(backX, backY, dt);
+}
+
+function moveTowards(tx, ty, dt) {
+  let angle = Math.atan2(ty - player.y, tx - player.x);
+  let vx = Math.cos(angle) * player.speed * dt;
+  let vy = Math.sin(angle) * player.speed * dt;
+  if (!tryMovePlayer(vx, vy)) {
+    tryMovePlayer(Math.cos(angle + 1.2) * player.speed * dt, Math.sin(angle + 1.2) * player.speed * dt);
+  }
+}
+
+function tryMovePlayer(vx, vy) {
+  let obs = getObstacles();
+  let moved = false;
+  if (!obs.some(o => circleRectCollide(player.x + vx, player.y, player.r, o))) {
+    player.x += vx; moved = true;
+  }
+  if (!obs.some(o => circleRectCollide(player.x, player.y + vy, player.r, o))) {
+    player.y += vy; moved = true;
+  }
+  return moved;
+}
+
+function shootSilencedPistol(tx, ty) {
+  if (player.shootCooldown > 0) return;
+  player.shootCooldown = 0.8;
+  let angle = Math.atan2(ty - player.y, tx - player.x);
+  bullets.push({ x: player.x, y: player.y, vx: Math.cos(angle)*650, vy: Math.sin(angle)*650, fromPlayer: true, warning: false });
+}
+
+function throwDecoy(tx, ty) {
+  if (player.decoyCooldown > 0) return;
+  player.decoyCooldown = 4.0;
+  decoys.push({ x: tx, y: ty, timer: 2.5, radius: 180 });
+}
+
+function normalizeAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function updateGuards(dt) {
+  const fovRad = (config.fov * Math.PI) / 180;
+  const viewDist = 230;
+
+  guards.forEach(g => {
+    if (g.state === 'DEAD') return;
+
+    let canSeePlayer = false;
+    let distToPlayer = Math.hypot(player.x - g.x, player.y - g.y);
+
+    if (!player.hidden && distToPlayer < viewDist && hasLineOfSight(g.x, g.y, player.x, player.y)) {
+      let angleToP = Math.atan2(player.y - g.y, player.x - g.x);
+      if (Math.abs(normalizeAngle(angleToP - g.angle)) <= fovRad / 2) {
+        canSeePlayer = true;
+      }
+    }
+
+    guards.forEach(other => {
+      if (other.state === 'DEAD' && !other.carried && Math.hypot(other.x - g.x, other.y - g.y) < viewDist) {
+        if (hasLineOfSight(g.x, g.y, other.x, other.y)) {
+          g.awareness = Math.max(g.awareness, 80);
+          g.searchTarget = { x: other.x, y: other.y };
+          if (g.state === 'PATROL' || g.state === 'WAIT') g.state = 'SEARCH';
+        }
+      }
+    });
+
+    decoys.forEach(d => {
+      if (Math.hypot(d.x - g.x, d.y - g.y) < d.radius && (g.state === 'PATROL' || g.state === 'WAIT')) {
+        g.state = 'SEARCH';
+        g.searchTarget = { x: d.x, y: d.y };
+        g.stateTimer = 3.0;
+      }
+    });
+
+    switch (g.state) {
+      case 'PATROL':
+        let wp = g.waypoints[g.wpIndex];
+        let dWp = Math.hypot(wp.x - g.x, wp.y - g.y);
+        if (dWp < 8) {
+          g.state = 'WAIT';
+          g.stateTimer = config.waitTime;
+        } else {
+          g.angle = Math.atan2(wp.y - g.y, wp.x - g.x);
+          g.x += Math.cos(g.angle) * 75 * dt;
+          g.y += Math.sin(g.angle) * 75 * dt;
+        }
+        if (canSeePlayer) g.state = 'SENSE';
+        break;
+
+      case 'WAIT':
+        g.stateTimer -= dt;
+        g.angle += Math.sin(g.stateTimer * 3) * 0.8 * dt;
+        if (g.stateTimer <= 0) {
+          g.wpIndex = (g.wpIndex + 1) % g.waypoints.length;
+          g.state = 'PATROL';
+        }
+        if (canSeePlayer) g.state = 'SENSE';
+        break;
+
+      case 'SENSE':
+        if (canSeePlayer) {
+          g.angle = Math.atan2(player.y - g.y, player.x - g.x);
+          g.awareness += 55 * config.fillRate * dt;
+          if (g.awareness >= 100) {
+            g.awareness = 100;
+            g.state = 'THINK';
+            g.stateTimer = 1.2;
+          }
+        } else {
+          g.awareness -= 30 * dt;
+          if (g.awareness <= 0) { g.awareness = 0; g.state = 'PATROL'; }
+        }
+        break;
+
+      case 'THINK':
+        g.stateTimer -= dt;
+        if (player.hidden || !hasLineOfSight(g.x, g.y, player.x, player.y)) {
+          g.state = 'SEARCH';
+          g.searchTarget = { x: player.x, y: player.y };
+          g.stateTimer = 3.5;
+          g.awareness = 65;
+          break;
+        }
+        g.angle = Math.atan2(player.y - g.y, player.x - g.x);
+        if (g.stateTimer <= 0) {
+          g.state = 'WARN_SHOT';
+        }
+        break;
+
+      case 'WARN_SHOT':
+        let baseAngle = Math.atan2(player.y - g.y, player.x - g.x);
+        let missOffset = (Math.random() > 0.5 ? 1 : -1) * 0.35;
+        bullets.push({
+          x: g.x, y: g.y,
+          vx: Math.cos(baseAngle + missOffset) * 550,
+          vy: Math.sin(baseAngle + missOffset) * 550,
+          fromPlayer: false, warning: true
+        });
+        g.state = 'COMBAT';
+        g.stateTimer = 1.0;
+        callReinforcements();
+        break;
+
+      case 'COMBAT':
+        if (canSeePlayer) {
+          g.angle = Math.atan2(player.y - g.y, player.x - g.x);
+          g.stateTimer -= dt;
+          if (g.stateTimer <= 0) {
+            g.stateTimer = 1.1;
+            bullets.push({
+              x: g.x, y: g.y,
+              vx: Math.cos(g.angle) * 520,
+              vy: Math.sin(g.angle) * 520,
+              fromPlayer: false, warning: false
+            });
+          }
+        } else {
+          g.state = 'SEARCH';
+          g.searchTarget = { x: player.x, y: player.y };
+          g.stateTimer = 4.0;
+        }
+        break;
+
+      case 'SEARCH':
+        if (canSeePlayer) { g.state = 'THINK'; g.stateTimer = 0.8; break; }
+        if (g.searchTarget) {
+          let dS = Math.hypot(g.searchTarget.x - g.x, g.searchTarget.y - g.y);
+          if (dS > 12) {
+            g.angle = Math.atan2(g.searchTarget.y - g.y, g.searchTarget.x - g.x);
+            g.x += Math.cos(g.angle) * 95 * dt;
+            g.y += Math.sin(g.angle) * 95 * dt;
+          } else {
+            g.stateTimer -= dt;
+            g.angle += 2.5 * dt;
+            if (g.stateTimer <= 0) {
+              g.awareness = 0;
+              g.state = 'PATROL';
+            }
+          }
+        }
+        break;
+    }
+  });
+}
+
+function callReinforcements() {
+  if (reinforcementCalled) return;
+  reinforcementCalled = true;
+  guards.push(createGuard(820, 80, [{x:820, y:80}, {x:400, y:340}]));
+  guards.push(createGuard(820, 600, [{x:820, y:600}, {x:300, y:340}]));
+}
+
+function update(dt) {
+  if (gameOver) return;
+
+  if (player.shootCooldown > 0) player.shootCooldown -= dt;
+  if (player.decoyCooldown > 0) player.decoyCooldown -= dt;
+
+  player.hidden = darkZones.some(dz =>
+    player.x > dz.x && player.x < dz.x + dz.w && player.y > dz.y && player.y < dz.y + dz.h
+  );
+
+  if (chkAuto.checked) {
+    updatePlayerAI(dt);
+  } else {
+    let vx = 0, vy = 0;
+    if (keys['KeyW']) vy -= 1;
+    if (keys['KeyS']) vy += 1;
+    if (keys['KeyA']) vx -= 1;
+    if (keys['KeyD']) vx += 1;
+    if (vx !== 0 || vy !== 0) {
+      let len = Math.hypot(vx, vy);
+      tryMovePlayer((vx/len)*player.speed*dt, (vy/len)*player.speed*dt);
+    }
+  }
+
+  if (player.carrying) {
+    player.carrying.x = player.x - 15;
+    player.carrying.y = player.y - 15;
+  }
+
+  decoys.forEach(d => d.timer -= dt);
+  decoys = decoys.filter(d => d.timer > 0);
+
+  let obs = getObstacles();
+  bullets.forEach(b => {
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+
+    if (obs.some(o => circleRectCollide(b.x, b.y, 3, o))) b.dead = true;
+
+    if (b.fromPlayer) {
+      guards.forEach(g => {
+        if (g.state !== 'DEAD' && Math.hypot(b.x - g.x, b.y - g.y) < g.r + 4) {
+          g.state = 'DEAD';
+          b.dead = true;
+          bloodStains.push({ x: g.x, y: g.y });
+        }
+      });
+    } else if (!b.warning) {
+      if (Math.hypot(b.x - player.x, b.y - player.y) < player.r + 3) {
+        player.hp -= 50;
+        b.dead = true;
+        if (player.hp <= 0) endRound(false);
+      }
+    }
+  });
+  bullets = bullets.filter(b => !b.dead);
+
+  updateGuards(dt);
+
+  if (guards.every(g => g.state === 'DEAD')) {
+    endRound(true);
+  }
+}
+
+function endRound(win) {
+  if (gameOver) return;
+  gameOver = true;
+  gameWin = win;
+
+  stats.total++;
+  if (win) stats.wins++;
+  document.getElementById('stat-total').innerText = stats.total;
+  document.getElementById('stat-rate').innerText = Math.round((stats.wins / stats.total) * 100) + '%';
+
+  if (batchRemaining > 0) {
+    batchStats.total++;
+    if (win) batchStats.wins++;
+    batchRemaining--;
+    if (batchRemaining === 0) {
+      recordBatchResult();
+    } else {
+      setTimeout(resetGame, 50);
+    }
+  } else if (chkAuto.checked) {
+    setTimeout(resetGame, 800);
+  }
+}
+
+function startBatchSim(count) {
+  chkAuto.checked = true;
+  chkFast.checked = true;
+  batchRemaining = count;
+  batchStats = { total: 0, wins: 0 };
+  resetGame();
+}
+
+function recordBatchResult() {
+  const rate = Math.round((batchStats.wins / batchStats.total) * 100);
+  const tbody = document.getElementById('log-body');
+  const tr = document.createElement('tr');
+  const cls = rate >= 50 ? 'win' : 'lose';
+  tr.innerHTML = `
+    <td>${config.fov}°</td>
+    <td>${config.fillRate.toFixed(1)}x</td>
+    <td>${config.waitTime.toFixed(1)}s</td>
+    <td class="${cls}">${rate}% (${batchStats.wins}/${batchStats.total})</td>
+  `;
+  tbody.prepend(tr);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  darkZones.forEach(dz => {
+    ctx.fillStyle = 'rgba(132, 94, 247, 0.18)';
+    ctx.fillRect(dz.x, dz.y, dz.w, dz.h);
+    ctx.strokeStyle = '#845ef7';
+    ctx.setLineDash([4, 4]);
+    ctx.strokeRect(dz.x, dz.y, dz.w, dz.h);
+    ctx.setLineDash([]);
+  });
+
+  bloodStains.forEach(b => {
+    ctx.fillStyle = 'rgba(201, 42, 42, 0.7)';
+    ctx.beginPath(); ctx.arc(b.x, b.y, 14, 0, Math.PI*2); ctx.fill();
+  });
+
+  ctx.fillStyle = '#343a40';
+  walls.forEach(w => ctx.fillRect(w.x, w.y, w.w, w.h));
+
+  doors.forEach(d => {
+    ctx.fillStyle = d.open ? 'rgba(77, 171, 247, 0.25)' : '#4dabf7';
+    ctx.fillRect(d.x, d.y, d.w, d.h);
+  });
+
+  decoys.forEach(d => {
+    ctx.strokeStyle = 'rgba(255, 212, 59, 0.5)';
+    ctx.beginPath(); ctx.arc(d.x, d.y, (2.5 - d.timer) * 70, 0, Math.PI*2); ctx.stroke();
+    ctx.fillStyle = '#ffd43b'; ctx.beginPath(); ctx.arc(d.x, d.y, 5, 0, Math.PI*2); ctx.fill();
+  });
+
+  const fovRad = (config.fov * Math.PI) / 180;
+  guards.forEach(g => {
+    if (g.state === 'DEAD') {
+      ctx.fillStyle = '#862e2e';
+      ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '10px sans-serif'; ctx.fillText('DEAD', g.x-13, g.y+3);
+      return;
+    }
+
+    ctx.fillStyle = g.state === 'COMBAT' ? 'rgba(250, 82, 82, 0.22)' :
+                    g.state === 'THINK'  ? 'rgba(253, 126, 20, 0.25)' : 'rgba(255, 212, 59, 0.12)';
+    ctx.beginPath();
+    ctx.moveTo(g.x, g.y);
+    ctx.arc(g.x, g.y, 230, g.angle - fovRad/2, g.angle + fovRad/2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = g.state === 'COMBAT' ? '#fa5252' : '#ff922b';
+    ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, Math.PI*2); ctx.fill();
+
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif';
+    if (g.state === 'THINK') {
+      ctx.fillStyle = '#ff922b';
+      ctx.fillText('! THINK (예고) !', g.x - 38, g.y - 20);
+    } else if (g.awareness > 0) {
+      ctx.fillText(Math.round(g.awareness) + '%', g.x - 12, g.y - 18);
+    }
+  });
+
+  ctx.fillStyle = player.hidden ? 'rgba(81, 207, 102, 0.45)' : '#51cf66';
+  ctx.beginPath(); ctx.arc(player.x, player.y, player.r, 0, Math.PI*2); ctx.fill();
+
+  bullets.forEach(b => {
+    ctx.fillStyle = b.warning ? '#ffd43b' : (b.fromPlayer ? '#63e6be' : '#ff6b6b');
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.warning ? 5 : 3, 0, Math.PI*2); ctx.fill();
+  });
+
+  if (gameOver) {
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = gameWin ? '#51cf66' : '#ff6b6b';
+    ctx.font = 'bold 36px sans-serif';
+    ctx.fillText(gameWin ? 'STAGE CLEAR!' : 'MISSION FAILED', 310, 340);
+  }
+}
+
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyE') {
+    doors.forEach(d => {
+      if (Math.hypot(player.x - (d.x+d.w/2), player.y - (d.y+d.h/2)) < 60) d.open = !d.open;
+    });
+  }
+  if (e.code === 'KeyF') {
+    guards.forEach(g => {
+      if (g.state !== 'DEAD' && Math.hypot(player.x - g.x, player.y - g.y) < 38) {
+        g.state = 'DEAD';
+        bloodStains.push({ x: g.x, y: g.y });
+      }
+    });
+  }
+  if (e.code === 'KeyQ') throwDecoy(mouse.x, mouse.y);
+  if (e.code === 'KeyC') {
+    if (player.carrying) {
+      player.carrying.carried = false;
+      player.carrying = null;
+    } else {
+      let body = guards.find(g => g.state === 'DEAD' && Math.hypot(player.x - g.x, player.y - g.y) < 35);
+      if (body) { player.carrying = body; body.carried = true; }
+    }
+  }
+  if (e.code === 'KeyR') {
+    bloodStains = bloodStains.filter(b => Math.hypot(player.x - b.x, player.y - b.y) > 35);
+  }
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+});
+canvas.addEventListener('mousedown', () => {
+  if (!chkAuto.checked) shootSilencedPistol(mouse.x, mouse.y);
+});
+
+let lastTime = performance.now();
+function loop(now) {
+  let dt = (now - lastTime) / 1000;
+  lastTime = now;
+  if (dt > 0.1) dt = 0.1;
+
+  let steps = chkFast.checked ? 5 : 1;
+  for (let i = 0; i < steps; i++) update(dt);
+
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resetGame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
