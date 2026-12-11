@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 180" width="100%" height="180">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="accent-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#334155" stroke-width="0.6" stroke-opacity="0.4"/>
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="800" height="180" rx="12" fill="url(#bg-grad)"/>
+  <rect width="800" height="180" rx="12" fill="url(#grid)"/>
+
+  <!-- Top Accent Line -->
+  <rect x="0" y="0" width="800" height="4" rx="2" fill="url(#accent-grad)"/>
+
+  <!-- Left Title Section -->
+  <g transform="translate(36, 48)">
+    <rect x="0" y="0" width="68" height="22" rx="11" fill="#38bdf8" fill-opacity="0.15" stroke="#38bdf8" stroke-width="1" stroke-opacity="0.4"/>
+    <text x="34" y="15" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#38bdf8" text-anchor="middle" letter-spacing="0.5">INDEX</text>
+    
+    <text x="0" y="54" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans KR', sans-serif" font-size="26" font-weight="700" fill="#f8fafc" letter-spacing="-0.5">바로가기</text>
+    <text x="0" y="80" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans KR', sans-serif" font-size="13" fill="#94a3b8">개발 일지 · 문서 규격 · 소스 코드 · PR 로그</text>
+  </g>
+
+  <!-- Right 5-Node Visual Diagram -->
+  <g transform="translate(350, 40)">
+    <!-- Connecting Lines -->
+    <line x1="70" y1="50" x2="210" y2="20" stroke="#475569" stroke-width="1.5" stroke-dasharray="3,3"/>
+    <line x1="70" y1="50" x2="210" y2="80" stroke="#475569" stroke-width="1.5" stroke-dasharray="3,3"/>
+    <line x1="210" y1="20" x2="345" y2="20" stroke="#475569" stroke-width="1.5"/>
+    <line x1="210" y1="80" x2="345" y2="80" stroke="#475569" stroke-width="1.5"/>
+
+    <!-- Center/Core Node: 개발 일지 -->
+    <rect x="0" y="28" width="136" height="44" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+    <circle cx="20" cy="50" r="5" fill="#38bdf8"/>
+    <text x="34" y="48" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif" font-size="13" font-weight="700" fill="#f8fafc">개발 일지</text>
+    <text x="34" y="63" font-family="monospace" font-size="10" fill="#38bdf8">Core Log</text>
+
+    <!-- Top Node 1: 문서 규격 -->
+    <rect x="165" y="0" width="115" height="38" rx="7" fill="#1e293b" stroke="#64748b" stroke-width="1.2"/>
+    <circle cx="181" cy="19" r="3.5" fill="#818cf8"/>
+    <text x="193" y="23" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#e2e8f0">문서 규격</text>
+
+    <!-- Bottom Node 1: 소스 코드 -->
+    <rect x="165" y="62" width="115" height="38" rx="7" fill="#1e293b" stroke="#64748b" stroke-width="1.2"/>
+    <circle cx="181" cy="81" r="3.5" fill="#34d399"/>
+    <text x="193" y="85" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#e2e8f0">소스 코드</text>
+
+    <!-- Top Node 2: PR 내역 -->
+    <rect x="300" y="0" width="115" height="38" rx="7" fill="#1e293b" stroke="#64748b" stroke-width="1.2"/>
+    <circle cx="316" cy="19" r="3.5" fill="#c084fc"/>
+    <text x="328" y="23" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#e2e8f0">PR 작업 내역</text>
+
+    <!-- Bottom Node 2: 셀프 코멘트 -->
+    <rect x="300" y="62" width="115" height="38" rx="7" fill="#1e293b" stroke="#64748b" stroke-width="1.2"/>
+    <circle cx="316" cy="81" r="3.5" fill="#fbbf24"/>
+    <text x="328" y="85" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#e2e8f0">셀프 코멘트</text>
+  </g>
+</svg>
