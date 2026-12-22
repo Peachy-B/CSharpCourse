@@ -1,0 +1,22 @@
+<Solution>
+  <Project Path="../MyEngine/ConsoleEngine/standard/ConsoleEngine/ConsoleEngine.csproj" />
+  <Project Path="261117/Day261117.csproj" />
+  <Project Path="261118/Day261118.csproj" />
+  <Project Path="261119/Day261119.csproj" />
+  <Project Path="261120/Day261120.csproj" />
+  <Project Path="261123/Day261123.csproj" />
+  <Project Path="261124/Day261124.csproj" />
+  <Project Path="261125/Day261125.csproj" />
+  <Project Path="261126/Day261126.csproj" />
+  <Project Path="261127/Day261127.csproj" />
+  <Project Path="261130/Day261130.csproj" />
+  <Project Path="261201/Day261201.csproj" />
+  <Project Path="261202/Day261202.csproj" />
+  <Project Path="261203/Day261203.csproj" />
+  <Project Path="261204/Day261204.csproj" />
+  <Project Path="261207/Day261207.csproj" />
+  <Project Path="261208/Day261208.csproj" />
+  <Project Path="261209/Day261209.csproj" />
+  <Project Path="261210/Day261210.csproj" />
+  <Project Path="261211/Day261211.csproj" />
+</Solution>

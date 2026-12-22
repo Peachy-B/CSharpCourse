@@ -1,0 +1,13 @@
+{
+  "startingCash": 800,
+  "playerHp": 100,
+  "weapons": [
+    { "name": "기본 권총", "price": 0, "damage": 35, "fireIntervalMs": 250 },
+    { "name": "대형 권총", "price": 700, "damage": 65, "fireIntervalMs": 450 },
+    { "name": "기관단총", "price": 1250, "damage": 26, "fireIntervalMs": 95 }
+  ],
+  "stages": [
+    { "enemyHp": 100, "enemyCount": 2, "reward": 600 },
+    { "enemyHp": 150, "enemyCount": 3, "reward": 900 }
+  ]
+}
